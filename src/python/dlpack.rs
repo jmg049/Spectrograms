@@ -146,17 +146,17 @@ pub struct DLPackContext {
 impl DLPackContext {
     /// Create a new `DLPackContext` from a 2D NumPy array of any element type.
     pub fn new<T: numpy::Element>(_py: Python<'_>, arr: &Bound<'_, PyArray2<T>>) -> Self {
-        let readonly = arr.readonly();
-        let shape = readonly.shape();
+        // Metadata only: no data is read, so this needs no borrow of the array.
+        let shape = arr.shape();
         let shape_box = Box::new([shape[0] as i64, shape[1] as i64]);
 
         // Check if array is C-contiguous
-        let strides = if readonly.is_c_contiguous() {
+        let strides = if arr.is_c_contiguous() {
             // C-contiguous: strides can be NULL (framework will infer)
             None
         } else {
             // Non-contiguous: must provide explicit strides
-            let strides_bytes = readonly.strides();
+            let strides_bytes = arr.strides();
             let element_size = std::mem::size_of::<T>() as isize;
             Some(Box::new([
                 (strides_bytes[0] / element_size) as i64,

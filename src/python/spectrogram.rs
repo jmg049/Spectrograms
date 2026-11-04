@@ -222,7 +222,7 @@ impl PyScalar for f32 {
         data: PyComplexArrayData,
     ) -> Result<Array2<Complex<Self>>, PyComplexArrayData> {
         match data {
-            PyComplexArrayData::C64(a) => Ok(a.bind(py).readonly().as_array().to_owned()),
+            PyComplexArrayData::C64(a) => Ok(a.bind(py).to_owned_array()),
             other @ PyComplexArrayData::C128(_) => Err(other),
         }
     }
@@ -245,7 +245,7 @@ impl PyScalar for f64 {
         data: PyComplexArrayData,
     ) -> Result<Array2<Complex<Self>>, PyComplexArrayData> {
         match data {
-            PyComplexArrayData::C128(a) => Ok(a.bind(py).readonly().as_array().to_owned()),
+            PyComplexArrayData::C128(a) => Ok(a.bind(py).to_owned_array()),
             other @ PyComplexArrayData::C64(_) => Err(other),
         }
     }

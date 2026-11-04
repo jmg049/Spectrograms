@@ -66,7 +66,7 @@ where
     let np = py.import("numpy")?;
     let array_any = np.call_method1("ascontiguousarray", (obj, T::DTYPE))?;
     let array = array_any.cast::<PyArray1<T>>()?;
-    let readonly = array.readonly();
+    let readonly = array.try_readonly()?;
     let slice = readonly.as_slice()?;
     let ne = NonEmptySlice::new(slice)
         .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("input array must not be empty"))?;
@@ -84,7 +84,7 @@ where
     let np = py.import("numpy")?;
     let array_any = np.call_method1("ascontiguousarray", (obj, T::COMPLEX_DTYPE))?;
     let array = array_any.cast::<PyArray1<Complex<T>>>()?;
-    let readonly = array.readonly();
+    let readonly = array.try_readonly()?;
     let slice = readonly.as_slice()?;
     let ne = NonEmptySlice::new(slice)
         .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("input array must not be empty"))?;
@@ -97,7 +97,7 @@ pub(crate) fn real_1d_vec<T: PyScalar>(py: Python<'_>, obj: &Bound<'_, PyAny>) -
     let np = py.import("numpy")?;
     let array_any = np.call_method1("ascontiguousarray", (obj, T::DTYPE))?;
     let array = array_any.cast::<PyArray1<T>>()?;
-    let readonly = array.readonly();
+    let readonly = array.try_readonly()?;
     Ok(readonly.as_slice()?.to_vec())
 }
 
@@ -110,7 +110,7 @@ pub(crate) fn real_2d_owned<T: PyScalar>(
     let np = py.import("numpy")?;
     let array_any = np.call_method1("ascontiguousarray", (obj, T::DTYPE))?;
     let array = array_any.cast::<PyArray2<T>>()?;
-    let readonly = array.readonly();
+    let readonly = array.try_readonly()?;
     Ok(readonly.as_array().to_owned())
 }
 
@@ -127,6 +127,48 @@ where
     let np = py.import("numpy")?;
     let array_any = np.call_method1("ascontiguousarray", (obj, T::COMPLEX_DTYPE))?;
     let array = array_any.cast::<PyArray2<Complex<T>>>()?;
-    let readonly = array.readonly();
+    let readonly = array.try_readonly()?;
     Ok(readonly.as_array().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use numpy::{PyArrayMethods, PyUntypedArrayMethods};
+    use pyo3::exceptions::PyTypeError;
+
+    /// A caller's array that Rust code is writing gives a Python error, not a
+    /// panic that `except Exception` cannot catch.
+    #[test]
+    fn array_under_a_write_borrow_raises_type_error() {
+        Python::initialize();
+        Python::attach(|py| {
+            let a1 = PyArray1::<f64>::zeros(py, 8, false);
+            let w1 = a1.readwrite();
+            let err = real_1d_vec::<f64>(py, a1.as_any()).unwrap_err();
+            assert!(err.is_instance_of::<PyTypeError>(py), "{err}");
+            let err = with_real_1d::<f64, (), _>(py, a1.as_any(), |_| Ok(())).unwrap_err();
+            assert!(err.is_instance_of::<PyTypeError>(py), "{err}");
+            drop(w1);
+            assert_eq!(real_1d_vec::<f64>(py, a1.as_any()).unwrap().len(), a1.len());
+
+            let c1 = PyArray1::<Complex<f64>>::zeros(py, 8, false);
+            let w = c1.readwrite();
+            let err = with_complex_1d::<f64, (), _>(py, c1.as_any(), |_| Ok(())).unwrap_err();
+            assert!(err.is_instance_of::<PyTypeError>(py), "{err}");
+            drop(w);
+
+            let a2 = PyArray2::<f64>::zeros(py, [2, 4], false);
+            let w = a2.readwrite();
+            let err = real_2d_owned::<f64>(py, a2.as_any()).unwrap_err();
+            assert!(err.is_instance_of::<PyTypeError>(py), "{err}");
+            drop(w);
+
+            let c2 = PyArray2::<Complex<f64>>::zeros(py, [2, 4], false);
+            let w = c2.readwrite();
+            let err = complex_2d_owned::<f64>(py, c2.as_any()).unwrap_err();
+            assert!(err.is_instance_of::<PyTypeError>(py), "{err}");
+            drop(w);
+        });
+    }
 }
