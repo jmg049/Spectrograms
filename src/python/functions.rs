@@ -46,7 +46,7 @@ where
     // Downcast into a concrete NumPy array of element type T.
     let array = array_any.cast::<PyArray1<T>>()?;
 
-    let readonly = array.readonly();
+    let readonly = array.try_readonly()?;
     let slice = readonly.as_slice()?; // &[T]
 
     let samples_slice = NonEmptySlice::new(slice).ok_or_else(|| {
