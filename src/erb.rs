@@ -192,9 +192,12 @@ impl ErbParams {
     }
 }
 
-/// Convert frequency to ERB scale (Glasberg & Moore, 1990).
+/// Convert frequency to the ERB-number scale (Glasberg & Moore, 1990).
 ///
-/// ERB(f) = 24.7 * (4.37 * f / 1000 + 1)
+/// E(f) = 21.4 * log10(1 + 0.00437 * f)
+///
+/// This is the perceptual scale that filters are spaced along. It is not the
+/// bandwidth in Hz of the filter at `f`, which is `24.7 * (0.00437 * f + 1)`.
 ///
 /// # Arguments
 ///
@@ -202,11 +205,11 @@ impl ErbParams {
 ///
 /// # Returns
 ///
-/// `f64` - Corresponding ERB value
+/// `f64` - Corresponding ERB-number
 #[inline]
 #[must_use]
-pub const fn hz_to_erb(hz: f64) -> f64 {
-    24.7 * (4.37 * hz / 1000.0 + 1.0)
+pub fn hz_to_erb(hz: f64) -> f64 {
+    21.4 * 0.00437_f64.mul_add(hz, 1.0).log10()
 }
 
 /// Glasberg & Moore / Apple TR #35 earQ parameter.
@@ -235,19 +238,19 @@ fn apple_tr35_center_freqs(n: usize, low_freq: f64, high_freq: f64) -> Vec<f64> 
     cfs
 }
 
-/// Convert ERB scale to frequency.
+/// Convert an ERB-number back to frequency (inverse of [`hz_to_erb`]).
 ///
 /// # Arguments
 ///
-/// * `erb` - ERB value
+/// * `erb` - ERB-number
 ///
 /// # Returns
 ///
 /// `f64` - Corresponding frequency in Hz
 #[inline]
 #[must_use]
-pub const fn erb_to_hz(erb: f64) -> f64 {
-    (erb / 24.7 - 1.0) * 1000.0 / 4.37
+pub fn erb_to_hz(erb: f64) -> f64 {
+    (10.0_f64.powf(erb / 21.4) - 1.0) / 0.00437
 }
 
 /// ERB filterbank for spectrogram computation.

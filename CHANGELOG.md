@@ -2,6 +2,12 @@
 
 > Date format = YYYY-MM-DD
 
+## [Unreleased]
+
+### Fixed
+
+- **ERB filters were spaced linearly in Hz.** The scale used for spacing was the ERB bandwidth rather than the ERB-number (`21.4 * log10(1 + 0.00437 f)`). This changes the output of every ERB and gammatone spectrogram using the default `ErbSpacing::Linear`, including their frequency axes. Features or models built on earlier output need to be regenerated. `ErbSpacing::AppleTr35` is unaffected.
+
 ## [2.1.2] - 2026-07-08
 
 ### Changed
