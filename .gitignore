@@ -40,3 +40,4 @@ python/examples/audio/
 python/examples/example_audio.zip
 .claude/
 .venv/
+.venv-readme
