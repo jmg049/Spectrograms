@@ -2,7 +2,9 @@
 
 > Date format = YYYY-MM-DD
 
-## [Unreleased]
+## [2.2.0] - 2026-11-25
+
+The ERB, 2D filter, Kaiser and CQT fixes below change numerical output.
 
 ### Fixed
 
@@ -12,11 +14,44 @@
 - **CQT timing**: kernels were aligned to the end of each frame, so events appeared early (about 56 ms at `n_fft = 2048`, 16 kHz). Kernels are now centred in the frame.
 - Python functions given a NumPy array that Rust code is writing on another thread raise `TypeError` (`The given array is already borrowed`) rather than a `PanicException`. DLPack export and `StftResult` conversion read without a borrow.
 
+### Removed
+
+- The `pyo3` `experimental-inspect` feature, which embedded introspection data and exported symbols in every extension built on this crate.
+
+## [2.1.3] - 2026-07-08
+
+### Removed
+
+- The deprecated `pyo3` `extension-module` feature.
+
 ## [2.1.2] - 2026-07-08
 
 ### Changed
 
 - `StftResult` (`PyStftResult`) is `Clone` again and switched from `skip_from_py_object` back to `from_py_object`, restoring the ability to accept it as an owned `#[pyfunction]`/`#[pymethods]` argument (e.g. `fn istft(stft_result: StftResult)`), as it worked pre-2.0. Cloning is cheap: the underlying complex array is a `Py<PyArray2<_>>` (refcount bump only), only the small `frequencies` axis is actually copied. Requires the `pyo3` `py-clone` feature (now enabled for the `python` feature), since `Py<T>: Clone` needs the GIL attached — safe here because these values only ever exist while the GIL is held.
+
+## [2.1.1] - 2026-07-08
+
+### Added
+
+- `CqtSource`, `ChromaSource` and `MfccSource`: `SpectrogramSource` implementations for the standalone CQT, chroma and MFCC paths.
+- `PyStftResult::try_into_stft_result`, converting a Python STFT result back into a Rust `StftResult`.
+
+### Changed
+
+- Made `PyStftResult::from_stft_result`, `PyArrayData`, `PyComplexArrayData` and the `PyScalar` trait public, so downstream extension crates can use them.
+- The Python package takes its version from `Cargo.toml` (it was declared separately in `pyproject.toml`).
+
+## [2.1.0] - 2026-06-29
+
+### Added
+
+- `source` module: the `SpectrogramSource` trait for pluggable per-frame features, implemented by every `SpectrogramPlan`, and `GammatoneSource` for the time-domain IIR gammatone bank.
+- `gammatone_center_frequencies`, returning the band centres without running the filter bank.
+
+### Changed
+
+- Manual updates and documentation cleanup.
 
 ## [2.0.0] - 2026-06-26
 
