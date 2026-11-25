@@ -1,6 +1,9 @@
 //! Regression tests for numerical bugs, each checked against an independent reference.
+use ndarray::Array2;
 use non_empty_slice::NonEmptyVec;
+use spectrograms::image_ops::{bandpass_filter, highpass_filter, lowpass_filter};
 use spectrograms::*;
+use std::f64::consts::PI;
 
 /// Glasberg & Moore (1990) ERB-number, the scale ERB filters should be evenly spaced on.
 fn erb_number(hz: f64) -> f64 {
@@ -24,5 +27,53 @@ fn erb_filters_are_evenly_spaced_on_the_erb_number_scale() {
             "filter {i} at {f:.1} Hz: ERB-number {:.3}, expected {expected:.3}",
             erb_number(f)
         );
+    }
+}
+
+/// A cosine with `ky` cycles vertically and `kx` cycles horizontally.
+fn grating(rows: usize, cols: usize, ky: usize, kx: usize) -> Array2<f64> {
+    Array2::from_shape_fn((rows, cols), |(i, j)| {
+        (2.0 * PI * (ky as f64 * i as f64 / rows as f64 + kx as f64 * j as f64 / cols as f64)).cos()
+    })
+}
+
+fn peak(a: &Array2<f64>) -> f64 {
+    a.iter().fold(0.0, |m, v| m.max(v.abs()))
+}
+
+#[test]
+fn highpass_and_lowpass_use_radial_frequency_in_both_directions() {
+    // 256x256 with cutoff 0.1: radius = 0.1 * 128 = 12.8 cycles per image.
+    for k in [0, 2, 12, 14, 32, 124, 128] {
+        for (ky, kx) in [(k, 0), (0, k)] {
+            let img = grating(256, 256, ky, kx);
+            let pass = if k as f64 > 12.8 { 1.0 } else { 0.0 };
+            let hp = peak(&highpass_filter(&img.view(), 0.1).unwrap());
+            let lp = peak(&lowpass_filter(&img.view(), 0.1).unwrap());
+            assert!(
+                (hp - pass).abs() < 1e-9,
+                "highpass ky={ky} kx={kx}: gain {hp}"
+            );
+            assert!(
+                (lp - (1.0 - pass)).abs() < 1e-9,
+                "lowpass ky={ky} kx={kx}: gain {lp}"
+            );
+        }
+    }
+}
+
+#[test]
+fn bandpass_treats_both_directions_alike_on_odd_widths() {
+    // 128x129 with band (0.2, 0.6): radii 12.8 and 38.4.
+    for (k, pass) in [(5, 0.0), (20, 1.0), (36, 1.0), (50, 0.0), (64, 0.0)] {
+        for (ky, kx) in [(k, 0), (0, k)] {
+            let img = grating(128, 129, ky, kx);
+            let got = peak(&bandpass_filter(&img.view(), 0.2, 0.6).unwrap());
+            // peak sample of a cosine on an odd-length axis falls just short of 1
+            assert!(
+                (got - pass).abs() < 1e-2,
+                "bandpass ky={ky} kx={kx}: gain {got}"
+            );
+        }
     }
 }

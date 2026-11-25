@@ -7,6 +7,7 @@
 ### Fixed
 
 - **ERB filters were spaced linearly in Hz.** The scale used for spacing was the ERB bandwidth rather than the ERB-number (`21.4 * log10(1 + 0.00437 f)`). This changes the output of every ERB and gammatone spectrogram using the default `ErbSpacing::Linear`, including their frequency axes. Features or models built on earlier output need to be regenerated. `ErbSpacing::AppleTr35` is unaffected.
+- **2D `lowpass_filter` / `highpass_filter` / `bandpass_filter`** (and `detect_edges_fft`, `sharpen_fft`) treated the half spectrum as a full one: high horizontal frequencies were handled as low ones and, for square images, the cutoff radius was half what was requested. Output changes for the same cutoff values.
 
 ## [2.1.2] - 2026-07-08
 

@@ -227,34 +227,36 @@ pub fn gaussian_kernel_2d<T: Sample>(
 ///
 /// # Arguments
 ///
-/// * `shape` - Shape of the frequency domain array `(nrows, ncols)`
+/// * `shape` - Shape of the half spectrum from [`fft2d`], `(nrows, ncols / 2 + 1)`
+/// * `image_ncols` - Width of the original image
 /// * `cutoff_fraction` - Cutoff radius as fraction of image size (0.0 to 1.0)
 ///
 /// # Returns
 ///
 /// Binary mask (0.0 or 1.0) where 1.0 indicates frequencies to keep.
-fn create_lowpass_mask<T: Sample>(shape: (usize, usize), cutoff_fraction: f64) -> Array2<T> {
-    let (nrows, ncols) = shape;
+fn create_lowpass_mask<T: Sample>(
+    shape: (usize, usize),
+    image_ncols: usize,
+    cutoff_fraction: f64,
+) -> Array2<T> {
+    let (nrows, half_ncols) = shape;
     let mut mask = Array2::<T>::zeros(shape);
 
-    // DC is at (0, 0), so we measure distance from corners with wrapping
+    // DC is at (0, 0). Rows wrap to negative frequencies; columns of the half
+    // spectrum are all non-negative, so they do not.
     let max_freq_row = (nrows / 2) as f64;
-    let max_freq_col = (ncols / 2) as f64;
+    let max_freq_col = (image_ncols / 2) as f64;
     let max_radius = (max_freq_row.min(max_freq_col) * cutoff_fraction).powi(2);
 
     for i in 0..nrows {
-        for j in 0..ncols {
-            // Distance from DC at (0, 0) with periodic wrapping
+        for j in 0..half_ncols {
+            // Distance from DC at (0, 0)
             let freq_row = if i <= nrows / 2 {
                 i as f64
             } else {
-                (i as f64 - nrows as f64).abs()
+                (nrows - i) as f64
             };
-            let freq_col = if j <= ncols / 2 {
-                j as f64
-            } else {
-                (j as f64 - ncols as f64).abs()
-            };
+            let freq_col = j as f64;
 
             let dist_sq = freq_col.mul_add(freq_col, freq_row.powi(2));
             if dist_sq <= max_radius {
@@ -277,7 +279,7 @@ fn create_lowpass_mask<T: Sample>(shape: (usize, usize), cutoff_fraction: f64) -
 /// * `cutoff_fraction` - Cutoff radius as fraction of image size (0.0 to 1.0)
 ///   - 0.1 = keep only 10% of lowest frequencies (strong blur)
 ///   - 0.5 = keep 50% of frequencies (moderate blur)
-///   - 1.0 = keep all frequencies (no effect)
+///   - 1.0 = cut off at Nyquist (only the spectrum corners are removed)
 ///
 ///
 /// # Returns
@@ -309,7 +311,7 @@ pub fn lowpass_filter<T: Sample>(
     }
 
     let spectrum = fft2d(image)?;
-    let mask = create_lowpass_mask::<T>(spectrum.dim(), cutoff_fraction);
+    let mask = create_lowpass_mask::<T>(spectrum.dim(), image.ncols(), cutoff_fraction);
 
     // Apply mask (element-wise multiplication)
     let filtered = &spectrum * &mask.mapv(|v| num_complex::Complex::new(v, T::zero()));
@@ -358,7 +360,7 @@ pub fn highpass_filter<T: Sample>(
     }
 
     let spectrum = fft2d(image)?;
-    let lowpass_mask = create_lowpass_mask::<T>(spectrum.dim(), cutoff_fraction);
+    let lowpass_mask = create_lowpass_mask::<T>(spectrum.dim(), image.ncols(), cutoff_fraction);
 
     // High-pass = 1 - low-pass
     let highpass_mask = lowpass_mask.mapv(|v| T::one() - v);
@@ -419,8 +421,8 @@ pub fn bandpass_filter<T: Sample>(
 
     let spectrum = fft2d(image)?;
 
-    let low_mask = create_lowpass_mask::<T>(spectrum.dim(), low_cutoff);
-    let high_mask = create_lowpass_mask::<T>(spectrum.dim(), high_cutoff);
+    let low_mask = create_lowpass_mask::<T>(spectrum.dim(), image.ncols(), low_cutoff);
+    let high_mask = create_lowpass_mask::<T>(spectrum.dim(), image.ncols(), high_cutoff);
 
     // Band-pass = high_mask - low_mask (frequencies between the two)
     let bandpass_mask = &high_mask - &low_mask;
