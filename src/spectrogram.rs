@@ -2255,7 +2255,7 @@ fn modified_bessel_i0(x: f64) -> f64 {
                             + t * (-0.020_577_06
                                 + t * (0.026_355_37 + t * (-0.016_476_33 + t * 0.003_923_77)))))));
 
-        (ax.exp() / (ax.sqrt() * (2.0 * std::f64::consts::PI).sqrt())) * poly
+        (ax.exp() / ax.sqrt()) * poly
     }
 }
 
