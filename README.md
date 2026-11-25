@@ -223,6 +223,12 @@ print(f"Shape: {spec.n_bins} bins x {spec.n_frames} frames")
 </tr>
 </table>
 
+<p align="center">
+  <img src="./imgs/readme/quickstart_spectrogram.png" alt="Power spectrogram of a 440 Hz sine" width="100%">
+  <br><em>The 440 Hz sine shows up as a single horizontal ridge. The bright first/last columns are zero-padding edge effects from <code>centre=True</code>.</em>
+</p>
+
+
 Due to the interpretated nature of Python there is no compile-time guarantee for non-empty input or valid parameters so checks MUST be performed by the python bindings (internally). This incurs negligible overhead and ensures safety.
 
 ---
@@ -292,6 +298,12 @@ print(f"Frequency range: {spec.frequency_range()}")
 </td>
 </tr>
 </table>
+
+<p align="center">
+  <img src="./imgs/readme/mel_spectrogram.png" alt="Linear versus mel spectrogram" width="100%">
+  <br><em>Linear (left) vs. 80-band mel in dB (right) of a rising chirp, a vibrato tone with harmonics and three clicks. Mel spacing stretches the low frequencies where most of the detail lives.</em>
+</p>
+
 
 ---
 
@@ -526,6 +538,12 @@ power = sg.power_spectrum_2d(image)
 </tr>
 </table>
 
+<p align="center">
+  <img src="./imgs/readme/fft2d.png" alt="2D FFT, Gaussian blur and high-pass filter" width="100%">
+  <br><em>The same operations on a test image with shapes and stripes (more revealing than the smooth gradient in the code above). Blurring softens edges and fades the stripes; the high-pass keeps edges.</em>
+</p>
+
+
 ### Efficient Batch Image Processing
 
 Reuse 2D FFT plans for faster processing:
@@ -637,6 +655,12 @@ print(f"MFCCs: {mfccs.shape}")
 </tr>
 </table>
 
+<p align="center">
+  <img src="./imgs/readme/mfcc.png" alt="MFCCs" width="100%">
+  <br><em>Top: the 40-band mel spectrogram. Bottom: the 13 MFCCs, a compact description of the spectral envelope per frame.</em>
+</p>
+
+
 ### Chromagram (Pitch Class Profiles)
 
 <table>
@@ -680,6 +704,12 @@ print(f"Chroma: {chroma.shape}")
 </td>
 </tr>
 </table>
+
+<p align="center">
+  <img src="./imgs/readme/chromagram.png" alt="Chromagram of a six-note melody" width="100%">
+  <br><em>A six-note melody (C E G A F D): the matching pitch class is brightest for each note. The weaker neighbouring rows are expected, since each FFT bin is spread over nearby pitch classes.</em>
+</p>
+
 
 ---
 
@@ -778,6 +808,17 @@ ilr_diff, mean_ilr = sg.compute_ilr_spectrogram_diff(
 </tr>
 </table>
 
+<p align="center">
+  <img src="./imgs/readme/binaural.png" alt="ITD, IPD, ILD and ILR spectrograms" width="100%">
+  <br><em>All four cues for a noise source panning from left to right. Positive values (orange) favour the left ear, negative (blue) the right. IPD grows with frequency because a fixed delay is a larger phase shift at higher frequencies.</em>
+</p>
+
+<p align="center">
+  <img src="./imgs/readme/binaural_itd_diff.png" alt="ITD spectrogram diff" width="100%">
+  <br><em><code>compute_itd_spectrogram_diff</code> between two static sources whose delays differ by 0.20 ms: it returns the per-frame differences plus their mean in degrees and seconds.</em>
+</p>
+
+
 ---
 
 ## MDCT (Modified Discrete Cosine Transform)
@@ -840,6 +881,12 @@ reconstructed = sg.imdct(coefficients, params, original_length=len(signal))
 </tr>
 </table>
 
+<p align="center">
+  <img src="./imgs/readme/mdct.png" alt="MDCT coefficients and reconstruction" width="100%">
+  <br><em>Forward MDCT of a chirp + 440 Hz tone and its IMDCT reconstruction. Away from the first/last frames the error is at floating-point precision (perfect reconstruction).</em>
+</p>
+
+
 | Function | Description |
 |----------|-------------|
 | `mdct(samples, params)` | Forward MDCT → shape `(N, n_frames)` |
@@ -860,6 +907,11 @@ reconstructed = sg.imdct(coefficients, params, original_length=len(signal))
 - **CQT**: Constant-Q Transform for music analysis
 - **Log** (`LogHz`): Logarithmic frequency spacing
 
+<p align="center">
+  <img src="./imgs/readme/frequency_scales.png" alt="Frequency scales compared" width="100%">
+  <br><em>The same signal on linear, mel, ERB, log-Hz and constant-Q frequency axes.</em>
+</p>
+
 ### Amplitude Scales
 
 | Scale | Formula | Use Case |
@@ -867,6 +919,11 @@ reconstructed = sg.imdct(coefficients, params, original_length=len(signal))
 | **Power** | `\|X\|²` | Energy analysis, ML features |
 | **Magnitude** | `\|X\|` | Spectral analysis, phase vocoder |
 | **Decibels** | `10·log₁₀(power)` | Visualization, perceptual analysis |
+
+<p align="center">
+  <img src="./imgs/readme/amplitude_scales.png" alt="Amplitude scales compared" width="100%">
+  <br><em>Power, magnitude and dB views of the same spectrogram: dB compresses the dynamic range so quiet detail becomes visible.</em>
+</p>
 
 ### Type Aliases (Rust)
 
@@ -898,7 +955,7 @@ Supported window functions with different frequency/time resolution trade-offs:
 - **`hamming`**: Similar to Hanning with different coefficients
 - **`blackman`**: Low sidelobes, wider main lobe
 - **`kaiser=<beta>`**: Tunable trade-off (β controls shape, e.g., `kaiser=5.0`)
-- **`gaussian=<std>`**: Smooth roll-off (e.g., `gaussian=0.4`)
+- **`gaussian=<std>`**: Smooth roll-off; `std` is in samples (e.g., `gaussian=80` for a 512-point window)
 
 <table>
 <tr>
@@ -915,7 +972,7 @@ let kaiser: WindowType = "kaiser=8.0".parse()?;
 
 // Or use constructors
 let hann = WindowType::Hanning;
-let gauss = WindowType::Gaussian { std: 0.4 };
+let gauss = WindowType::Gaussian { std: 80.0 }; // std in samples
 
 // Generate windows
 let hann_window = make_window(WindowType::Hanning, nzu!(512));
@@ -936,11 +993,11 @@ let custom_window = WindowType::Custom(my_window_func);
 # Use class methods for defining types
 window = sg.WindowType.hanning
 kaiser = sg.WindowType.kaiser(beta=8.0)
-gauss = sg.WindowType.gaussian(std=0.4)
+gauss = sg.WindowType.gaussian(std=80.0)  # std in samples
 
 # Or create the actual windows
-sg.WindowType.hanning_window(n_fft)
-sg.WindowType.kaiser_window(n_fft, beta=8.0)
+sg.WindowType.make_hanning(n_fft)
+sg.WindowType.make_kaiser(n_fft, beta=8.0)
 # etc.
 
 # Custom window from SciPy
@@ -951,6 +1008,17 @@ scipy_window = sg.WindowType.custom(tukey(n_fft, alpha=0.5))
 </td>
 </tr>
 </table>
+
+<p align="center">
+  <img src="./imgs/readme/window_functions.png" alt="Window shapes and frequency responses" width="100%">
+  <br><em>Window shapes (left) and their frequency responses (right): the rectangular window has the narrowest main lobe but the highest side lobes; tapered windows trade a wider main lobe for lower side lobes.</em>
+</p>
+
+<p align="center">
+  <img src="./imgs/readme/window_leakage.png" alt="Spectral leakage by window" width="100%">
+  <br><em>Spectral leakage in practice: the rectangular window buries the −50 dB tone under leakage from the strong one, while Hanning and Blackman reveal it.</em>
+</p>
+
 
 ---
 
