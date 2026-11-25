@@ -77,3 +77,26 @@ fn bandpass_treats_both_directions_alike_on_odd_widths() {
         }
     }
 }
+
+#[test]
+fn kaiser_window_matches_the_bessel_series_definition() {
+    fn i0(x: f64) -> f64 {
+        let (mut term, mut sum) = (1.0, 1.0);
+        for k in 1..60 {
+            term *= (x / (2.0 * k as f64)).powi(2);
+            sum += term;
+        }
+        sum
+    }
+    for beta in [2.0, 5.0, 8.0, 14.0] {
+        let w = make_window::<f64>(WindowType::Kaiser { beta }, nzu!(512));
+        for (n, &got) in w.iter().enumerate() {
+            let r = 2.0 * n as f64 / 511.0 - 1.0;
+            let want = i0(beta * (1.0 - r * r).max(0.0).sqrt()) / i0(beta);
+            assert!(
+                (got - want).abs() < 1e-6,
+                "beta {beta}, n {n}: {got} vs {want}"
+            );
+        }
+    }
+}
