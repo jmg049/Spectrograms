@@ -2,7 +2,7 @@
 
     python python/examples/readme_figures.py [output_dir]
 
-Requires: spectrograms (newer than 2.1.3, which has ERB, Kaiser, 2D filter and CQT
+Requires: spectrograms (2.2.0 or newer; earlier releases have ERB, Kaiser, 2D filter and CQT
 timing bugs), numpy, scipy, matplotlib. Output defaults to imgs/readme/.
 Figures use the README example parameters where one exists, on signals chosen to
 make the output easy to interpret.
