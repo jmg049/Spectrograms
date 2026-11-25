@@ -493,7 +493,9 @@ impl CqtKernel {
             // on the fly so the input frame is processed natively in T.
             let mut corr_re = T::zero();
             let mut corr_im = T::zero();
-            let start_idx = samples.len().get().saturating_sub(kernel_length.get());
+            // Centre the kernel so every bin refers to the middle of the frame,
+            // which is the time the frame is labelled with.
+            let start_idx = samples.len().get().saturating_sub(kernel_length.get()) / 2;
 
             for (k_idx, &k) in kernel.iter().enumerate() {
                 let sample_idx = start_idx + k_idx;

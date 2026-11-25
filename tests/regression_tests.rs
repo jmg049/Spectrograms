@@ -100,3 +100,34 @@ fn kaiser_window_matches_the_bessel_series_definition() {
         }
     }
 }
+
+#[test]
+fn cqt_frames_are_centred_on_their_timestamps() {
+    let sr = 16000.0;
+    let stft = StftParams::new(nzu!(2048), nzu!(256), WindowType::Hanning, true).unwrap();
+    let params = SpectrogramParams::new(stft, sr).unwrap();
+    let cqt = CqtParams::new(nzu!(12), nzu!(6), 55.0).unwrap();
+    let mut click = vec![0.0_f64; 32000];
+    // on a frame centre (frame 63): short kernels do not cover the gaps between hops
+    let at = 63 * 256;
+    click[at] = 1.0;
+    let samples = NonEmptyVec::new(click).unwrap();
+    let spec = CqtPowerSpectrogram::compute(&samples, &params, &cqt, None).unwrap();
+
+    for bin in [24, 36, 48, 60, 71] {
+        // energy-weighted mean time of the click in this bin
+        let row = spec.data().row(bin);
+        let total: f64 = row.iter().sum();
+        let mean: f64 = row
+            .iter()
+            .zip(spec.axes().times())
+            .map(|(p, t)| p * t)
+            .sum::<f64>()
+            / total;
+        let want = at as f64 / sr;
+        assert!(
+            (mean - want).abs() < 0.016,
+            "bin {bin}: click at {want:.4} s seen at {mean:.4} s"
+        );
+    }
+}

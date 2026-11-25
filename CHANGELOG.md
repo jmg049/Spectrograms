@@ -9,6 +9,7 @@
 - **ERB filters were spaced linearly in Hz.** The scale used for spacing was the ERB bandwidth rather than the ERB-number (`21.4 * log10(1 + 0.00437 f)`). This changes the output of every ERB and gammatone spectrogram using the default `ErbSpacing::Linear`, including their frequency axes. Features or models built on earlier output need to be regenerated. `ErbSpacing::AppleTr35` is unaffected.
 - **2D `lowpass_filter` / `highpass_filter` / `bandpass_filter`** (and `detect_edges_fft`, `sharpen_fft`) treated the half spectrum as a full one: high horizontal frequencies were handled as low ones and, for square images, the cutoff radius was half what was requested. Output changes for the same cutoff values.
 - **Kaiser window** was wrong wherever the Bessel argument exceeded 3.75 (an extra `1/sqrt(2*pi)` factor), giving a jump in the window shape.
+- **CQT timing**: kernels were aligned to the end of each frame, so events appeared early (about 56 ms at `n_fft = 2048`, 16 kHz). Kernels are now centred in the frame.
 
 ## [2.1.2] - 2026-07-08
 
