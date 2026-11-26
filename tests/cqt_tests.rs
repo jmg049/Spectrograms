@@ -223,3 +223,52 @@ fn test_cqt_output_shape() {
 
     assert_eq!(n_bins, nzu!(72)); // 12 * 6
 }
+
+#[test]
+fn test_cqt_f_min_at_or_above_nyquist_is_an_error() {
+    use spectrograms::source::{CqtSource, SpectrogramSource};
+
+    let sample_rate = 44100.0;
+    let samples = NonEmptyVec::new(vec![0.1; 8192]).unwrap();
+    let stft = StftParams::new(nzu!(4096), nzu!(512), WindowType::Hanning, true).unwrap();
+    let params = SpectrogramParams::new(stft, sample_rate).unwrap();
+
+    for f_min in [sample_rate / 2.0, 30_000.0] {
+        let cqt_params = CqtParams::new(nzu!(12), nzu!(1), f_min).unwrap();
+
+        let direct = cqt(&samples, sample_rate, &cqt_params, nzu!(512));
+        assert!(
+            matches!(direct, Err(SpectrogramError::InvalidInput(_))),
+            "cqt() with f_min={f_min}: {direct:?}"
+        );
+
+        let plan = SpectrogramPlanner::new().cqt_plan::<Power, f64>(&params, &cqt_params, None);
+        assert!(matches!(plan, Err(SpectrogramError::InvalidInput(_))));
+
+        let mut source = CqtSource::new(sample_rate, nzu!(512), cqt_params);
+        let matrix = SpectrogramSource::<f64>::compute_matrix(&mut source, &samples);
+        assert!(matches!(matrix, Err(SpectrogramError::InvalidInput(_))));
+    }
+}
+
+#[test]
+fn test_cqt_invalid_sample_rate_is_an_error() {
+    let samples = NonEmptyVec::new(vec![0.1; 4096]).unwrap();
+    let cqt_params = CqtParams::new(nzu!(12), nzu!(2), 100.0).unwrap();
+    for sample_rate in [0.0, -16000.0, f64::NAN, f64::INFINITY] {
+        let result = cqt(&samples, sample_rate, &cqt_params, nzu!(512));
+        assert!(matches!(result, Err(SpectrogramError::InvalidInput(_))));
+    }
+}
+
+#[test]
+fn test_cqt_drops_bins_above_nyquist() {
+    // Two octaves from 6 kHz at 16 kHz: only the bins below 8 kHz are kept.
+    let sample_rate = 16000.0;
+    let samples = NonEmptyVec::new(vec![0.1; 4096]).unwrap();
+    let cqt_params = CqtParams::new(nzu!(12), nzu!(2), 6000.0).unwrap();
+    let result = cqt(&samples, sample_rate, &cqt_params, nzu!(512)).unwrap();
+    assert!(result.frequencies.iter().all(|&f| f < sample_rate / 2.0));
+    assert_eq!(result.n_bins().get(), result.frequencies.len().get());
+    assert_eq!(result.n_bins().get(), 5); // 6000 * 2^(k/12) < 8000 for k = 0..=4
+}

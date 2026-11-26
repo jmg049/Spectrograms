@@ -1800,7 +1800,7 @@ impl FrequencyMapping<Cqt> {
         }
 
         // Generate CQT kernel using n_fft as the signal length for kernel generation
-        let kernel = CqtKernel::generate(cqt, sample_rate, n_fft);
+        let kernel = CqtKernel::generate(cqt, sample_rate, n_fft)?;
 
         Ok(Self {
             kind: MappingKind::Cqt { kernel },

@@ -170,7 +170,9 @@ impl<T: Sample> SpectrogramSource<T> for GammatoneSource {
 /// [`SpectrogramSource`] backed by the standalone CQT transform ([`cqt`]).
 ///
 /// Returns the magnitude of the complex CQT coefficients. Bins whose centre
-/// frequency would exceed the Nyquist limit are dropped automatically.
+/// frequency would exceed the Nyquist limit are dropped automatically; if
+/// `f_min` is itself at or above the Nyquist frequency, so that no bin is
+/// left, [`SpectrogramSource::compute_matrix`] returns an error.
 #[derive(Clone, Debug)]
 pub struct CqtSource {
     sample_rate: f64,
