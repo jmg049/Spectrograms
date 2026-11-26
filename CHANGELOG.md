@@ -2,6 +2,19 @@
 
 > Date format = YYYY-MM-DD
 
+## [2.2.1] - 2026-11-26
+
+The mel and uncentred time-axis fixes below change reported axis values, not spectrogram data.
+
+### Fixed
+
+- **Mel frequency axis** ignored the `f_min` and `f_max` the filterbank was built with: `frequencies()`, `frequency_range()`, Python `.frequencies` and plot axes always placed the band centres between 0 Hz and Nyquist. They now report the centres of the filterbank in use, matching `librosa.mel_frequencies(n_mels + 2, fmin, fmax)[1:-1]`. Mel spectrogram values are unchanged.
+- **Time axis for `centre = false`** reported the first sample of each frame, while centred frames report their centre sample. Uncentred frames now also report their centre sample, `(i * hop + n_fft / 2) / sr`, so their times move later by `n_fft / 2` samples. This also applies to the ITD, IPD, ILD and ILR spectrograms. Centred output is unchanged.
+- **CQT with `f_min` at or above Nyquist** built an empty kernel set behind a non-empty type. `cqt()`, the CQT spectrogram plans and `CqtSource` now return `InvalidInput`, as does `cqt()` for a non-finite or non-positive sample rate.
+- The gammatone Hann window for a one-sample frame was `NaN`; it is now `1.0`.
+- `fft_convolve` and `fft_deconvolve` no longer call `expect` internally.
+- The Python `Fft2dPlanner` class has its docstring again, and `gammatone_iir_spectrogram` and `gammatone_center_frequencies` each have their own documentation.
+
 ## [2.2.0] - 2026-11-25
 
 The ERB, 2D filter, Kaiser and CQT fixes below change numerical output.
