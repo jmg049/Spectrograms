@@ -312,12 +312,22 @@ pub struct CqtKernel {
 }
 
 impl CqtKernel {
-    /// Generate CQT kernels for all frequency bins.
+    /// Generate CQT kernels for all frequency bins below the Nyquist frequency.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `sample_rate` is not finite and positive, or if no
+    /// bin lies below the Nyquist frequency (`f_min >= sample_rate / 2`).
     pub(crate) fn generate(
         params: &CqtParams,
         sample_rate: f64,
         signal_length: NonZeroUsize,
-    ) -> Self {
+    ) -> SpectrogramResult<Self> {
+        if !sample_rate.is_finite() || sample_rate <= 0.0 {
+            return Err(SpectrogramError::invalid_input(
+                "sample_rate must be finite and > 0",
+            ));
+        }
         let num_bins = params.num_bins().get();
         let mut kernels = Vec::with_capacity(num_bins);
         let mut frequencies = Vec::with_capacity(num_bins);
@@ -362,17 +372,22 @@ impl CqtKernel {
             kernel_lengths.push(kernel_length);
         }
 
-        // safety: kernels is non-empty since num_bins > 0 and at least one frequency is valid
-        let kernels = unsafe { NonEmptyVec::new_unchecked(kernels) };
-        // safety: frequencies is non-empty since at least one frequency is valid
-        let frequencies = unsafe { NonEmptyVec::new_unchecked(frequencies) };
+        let (Ok(kernels), Ok(frequencies)) =
+            (NonEmptyVec::new(kernels), NonEmptyVec::new(frequencies))
+        else {
+            return Err(SpectrogramError::invalid_input(format!(
+                "CQT f_min ({} Hz) must be below the Nyquist frequency ({} Hz)",
+                params.f_min,
+                sample_rate / 2.0
+            )));
+        };
 
-        Self {
+        Ok(Self {
             kernels,
             kernel_lengths,
             _fft_size: fft_size,
             frequencies,
-        }
+        })
     }
 
     /// Generate a single CQT kernel for a specific frequency bin.
@@ -633,7 +648,9 @@ impl<T: Sample> CqtResult<T> {
 ///
 /// # Errors
 ///
-/// Returns `SpectrogramError` if input parameters are invalid or computation fails.
+/// Returns `SpectrogramError::InvalidInput` if `sample_rate` is not finite and
+/// positive, or if `params.f_min` is at or above the Nyquist frequency, so that
+/// no bin can be computed. Bins above the Nyquist frequency are otherwise dropped.
 ///
 /// # Examples
 ///
@@ -664,7 +681,7 @@ pub fn cqt<T: Sample>(
     // Generate CQT kernels
     // Use a reasonable signal length for kernel generation (we'll apply to frames)
     let kernel_length = samples.len().min(nzu!(16384));
-    let kernel = CqtKernel::generate(params, sample_rate, kernel_length);
+    let kernel = CqtKernel::generate(params, sample_rate, kernel_length)?;
 
     let n_bins = kernel.num_bins();
     let frequencies = kernel.frequencies().to_non_empty_vec();
