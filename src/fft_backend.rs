@@ -261,7 +261,7 @@ pub trait C2rPlanner2d<T = f64> {
 ///
 /// Returns SpectrogramError::dimension_mismatch if input or output lengths do not match expected sizes.
 #[inline]
-pub fn validate_fft_io<T>(
+pub const fn validate_fft_io<T>(
     n_fft: usize,
     input: &[T],
     output: &[Complex<T>],
@@ -298,7 +298,7 @@ pub fn validate_fft_io<T>(
 ///
 /// Returns SpectrogramError::dimension_mismatch if input or output lengths do not match expected sizes.
 #[inline]
-pub fn validate_fft_io_2d<T>(
+pub const fn validate_fft_io_2d<T>(
     nrows: usize,
     ncols: usize,
     input: &[T],
@@ -888,11 +888,11 @@ pub mod realfft_backend {
     // `clear_plan_cache`/`cache_stats` stay meaningful. (f32 builds fresh above;
     // the f32 + plan-cache combination is uncommon.)
     impl crate::Sample for f64 {
-        type R2cPlan = RealFftPlan<f64>;
-        type C2rPlan = RealFftInversePlan<f64>;
-        type C2cPlan = RealFftC2cPlan<f64>;
-        type R2cPlan2d = RealFftPlan2d<f64>;
-        type C2rPlan2d = RealFftInversePlan2d<f64>;
+        type R2cPlan = RealFftPlan<Self>;
+        type C2rPlan = RealFftInversePlan<Self>;
+        type C2cPlan = RealFftC2cPlan<Self>;
+        type R2cPlan2d = RealFftPlan2d<Self>;
+        type C2rPlan2d = RealFftInversePlan2d<Self>;
 
         fn plan_r2c(n_fft: usize) -> SpectrogramResult<Self::R2cPlan> {
             let plan = crate::fft_backend::get_or_create_r2c_plan(n_fft)?;
@@ -905,18 +905,18 @@ pub mod realfft_backend {
         }
 
         fn plan_c2c(n_fft: usize) -> SpectrogramResult<Self::C2cPlan> {
-            Ok(RealFftC2cPlan::<f64>::new(n_fft))
+            Ok(RealFftC2cPlan::<Self>::new(n_fft))
         }
 
         fn plan_r2c_2d(nrows: usize, ncols: usize) -> SpectrogramResult<Self::R2cPlan2d> {
             use crate::fft_backend::R2cPlanner2d;
-            let mut planner = RealFftPlanner::<f64>::new();
+            let mut planner = RealFftPlanner::<Self>::new();
             planner.plan_r2c_2d(nrows, ncols)
         }
 
         fn plan_c2r_2d(nrows: usize, ncols: usize) -> SpectrogramResult<Self::C2rPlan2d> {
             use crate::fft_backend::C2rPlanner2d;
-            let mut planner = RealFftPlanner::<f64>::new();
+            let mut planner = RealFftPlanner::<Self>::new();
             planner.plan_c2r_2d(nrows, ncols)
         }
 
@@ -927,7 +927,7 @@ pub mod realfft_backend {
 
         #[inline]
         fn from_usize(n: usize) -> Self {
-            n as f64
+            n as Self
         }
     }
 }
@@ -1062,8 +1062,8 @@ pub mod plan_cache {
     #[allow(unused)]
     #[inline]
     pub fn cache_stats() -> (usize, usize) {
-        let r2c_count = R2C_PLAN_CACHE.lock().map(|c| c.len()).unwrap_or(0);
-        let c2r_count = C2R_PLAN_CACHE.lock().map(|c| c.len()).unwrap_or(0);
+        let r2c_count = R2C_PLAN_CACHE.lock().map_or(0, |c| c.len());
+        let c2r_count = C2R_PLAN_CACHE.lock().map_or(0, |c| c.len());
         (r2c_count, c2r_count)
     }
 }
@@ -1878,8 +1878,8 @@ mod tests_c2c {
         plan.forward(&mut buf).unwrap();
         assert!((buf[0].re - n as f64).abs() < 1e-10, "DC bin should be N");
         assert!(buf[0].im.abs() < 1e-10);
-        for k in 1..n {
-            assert!(buf[k].norm() < 1e-10, "bin {k} should be zero");
+        for (k, bin) in buf.iter().enumerate().skip(1) {
+            assert!(bin.norm() < 1e-10, "bin {k} should be zero");
         }
     }
 
@@ -1896,8 +1896,8 @@ mod tests_c2c {
         plan.inverse(&mut buf).unwrap();
         let scale = 1.0 / n as f64;
         for (a, b) in buf.iter().zip(original.iter()) {
-            assert!((a.re * scale - b.re).abs() < 1e-10);
-            assert!((a.im * scale - b.im).abs() < 1e-10);
+            assert!(a.re.mul_add(scale, -b.re).abs() < 1e-10);
+            assert!(a.im.mul_add(scale, -b.im).abs() < 1e-10);
         }
     }
 
@@ -1914,8 +1914,8 @@ mod tests_c2c {
         plan.inverse(&mut buf).unwrap();
         let scale = 1.0f32 / n as f32;
         for (a, b) in buf.iter().zip(original.iter()) {
-            assert!((a.re * scale - b.re).abs() < 1e-5);
-            assert!((a.im * scale - b.im).abs() < 1e-5);
+            assert!(a.re.mul_add(scale, -b.re).abs() < 1e-5);
+            assert!(a.im.mul_add(scale, -b.im).abs() < 1e-5);
         }
     }
 

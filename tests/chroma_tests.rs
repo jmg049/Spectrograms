@@ -43,7 +43,7 @@ fn test_chromagram_a440() {
     let data = &result.data;
 
     // Sum energy across all frames for each pitch class
-    let mut pitch_energies = vec![0.0; 12];
+    let mut pitch_energies = [0.0; 12];
     for pitch in 0..12 {
         for frame in 0..result.n_frames().get() {
             pitch_energies[pitch] += data[[pitch, frame]];
@@ -79,7 +79,7 @@ fn test_chromagram_c_note() {
     let result = chromagram(&samples, &stft, sample_rate, &chroma_params).unwrap();
 
     let data = &result.data;
-    let mut pitch_energies = vec![0.0; 12];
+    let mut pitch_energies = [0.0; 12];
     for pitch in 0..12 {
         for frame in 0..result.n_frames().get() {
             pitch_energies[pitch] += data[[pitch, frame]];

@@ -67,7 +67,7 @@ fn bench_imdct_window_sizes(c: &mut Criterion) {
 
     for (window_size, label) in configs {
         let params = MdctParams::sine_window(window_size).unwrap();
-        let coeffs = mdct(&signal, &params).unwrap();
+        let coeffs = mdct(signal, &params).unwrap();
         group.throughput(Throughput::Elements(signal.len().get() as u64));
         group.bench_with_input(
             BenchmarkId::from_parameter(label),
@@ -157,19 +157,19 @@ fn bench_mdct_window_types(c: &mut Criterion) {
     // Sine window (perfect-reconstruction)
     let sine_params = MdctParams::sine_window(window_size).unwrap();
     group.bench_function("sine", |b| {
-        b.iter(|| black_box(mdct(black_box(&signal), &sine_params).unwrap()));
+        b.iter(|| black_box(mdct(black_box(signal), &sine_params).unwrap()));
     });
 
     // Hanning window
     let hanning_params = MdctParams::new(window_size, hop_size, WindowType::Hanning).unwrap();
     group.bench_function("hanning", |b| {
-        b.iter(|| black_box(mdct(black_box(&signal), &hanning_params).unwrap()));
+        b.iter(|| black_box(mdct(black_box(signal), &hanning_params).unwrap()));
     });
 
     // Blackman window
     let blackman_params = MdctParams::new(window_size, hop_size, WindowType::Blackman).unwrap();
     group.bench_function("blackman", |b| {
-        b.iter(|| black_box(mdct(black_box(&signal), &blackman_params).unwrap()));
+        b.iter(|| black_box(mdct(black_box(signal), &blackman_params).unwrap()));
     });
 
     group.finish();

@@ -10,8 +10,7 @@ fn samples() -> NonEmptyVec<f64> {
             (2.0 * PI * 440.0 * t).sin()
         })
         .collect();
-    let samples = NonEmptyVec::new(samples).unwrap();
-    samples
+    NonEmptyVec::new(samples).unwrap()
 }
 
 pub fn main() -> Result<(), SpectrogramError> {

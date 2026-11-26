@@ -91,7 +91,7 @@ impl PyChromagram {
     }
 
     #[classattr]
-    fn labels() -> [&'static str; 12] {
+    const fn labels() -> [&'static str; 12] {
         Chromagram::<f64>::labels()
     }
 
@@ -139,6 +139,11 @@ impl PyChromagram {
 }
 
 /// Register the Python module
+///
+/// # Errors
+///
+/// Returns the Python error raised if adding a class, function or attribute
+/// to the module fails.
 #[inline]
 pub fn register_module(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Register exception types

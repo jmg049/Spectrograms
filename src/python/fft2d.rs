@@ -630,6 +630,15 @@ pub fn sharpen_fft(
     }
 }
 
+/// Precision-tagged storage for the generic Rust [`RustFft2dPlanner`].
+///
+/// The Rust planner caches FFT plans per dimension, so its precision is fixed
+/// at construction time; we therefore hold one monomorphic planner per dtype.
+enum PlannerInner {
+    F32(RustFft2dPlanner<f32>),
+    F64(RustFft2dPlanner<f64>),
+}
+
 /// 2D FFT planner for efficient batch processing.
 ///
 /// Caches FFT plans internally to avoid repeated setup overhead when
@@ -643,15 +652,6 @@ pub fn sharpen_fft(
 /// >>> for _ in range(10):
 /// ...     image = np.random.randn(128, 128)
 /// ...     spectrum = planner.fft2d(image)
-/// Precision-tagged storage for the generic Rust [`RustFft2dPlanner`].
-///
-/// The Rust planner caches FFT plans per dimension, so its precision is fixed
-/// at construction time; we therefore hold one monomorphic planner per dtype.
-enum PlannerInner {
-    F32(RustFft2dPlanner<f32>),
-    F64(RustFft2dPlanner<f64>),
-}
-
 #[pyclass(name = "Fft2dPlanner", skip_from_py_object)]
 pub struct PyFft2dPlanner {
     inner: PlannerInner,

@@ -51,7 +51,7 @@ pub enum WindowType {
 
 #[cfg(feature = "serde")]
 mod arc_vec_serde {
-    use super::*;
+    use super::Arc;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     pub fn serialize<S>(arc: &Arc<Vec<f64>>, serializer: S) -> Result<S::Ok, S::Error>

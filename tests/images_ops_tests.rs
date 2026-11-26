@@ -178,7 +178,7 @@ fn test_convolve_identity_kernel() {
 fn test_convolve_box_filter() {
     // Box filter = averaging
     let image = Array2::<f64>::from_shape_fn((64, 64), |(i, j)| {
-        if i >= 28 && i < 36 && j >= 28 && j < 36 {
+        if (28..36).contains(&i) && (28..36).contains(&j) {
             1.0
         } else {
             0.0

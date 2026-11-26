@@ -106,7 +106,7 @@ fn validate_dlpack_args(
 
 /// Build a DLPack capsule for a real-valued (`float32`/`float64`) result array,
 /// reporting the native element type. Shared by every real result class.
-pub(crate) fn real_dlpack<'py>(
+pub fn real_dlpack<'py>(
     py: Python<'py>,
     data: &PyArrayData,
     stream: Option<&Bound<'py, PyAny>>,
@@ -143,7 +143,7 @@ pub(crate) fn real_dlpack<'py>(
 
 /// Build a DLPack capsule for a complex-valued (`complex64`/`complex128`)
 /// result array. Used by [`super::params::PyStftResult`].
-pub(crate) fn complex_dlpack<'py>(
+pub fn complex_dlpack<'py>(
     py: Python<'py>,
     data: &PyComplexArrayData,
     stream: Option<&Bound<'py, PyAny>>,

@@ -278,7 +278,7 @@ fn test_parsevals_theorem() {
         for j in 0..ncols {
             let power = spectrum[[i, j]].norm_sqr();
             // DC and Nyquist (if even) columns appear once, others twice
-            if j == 0 || (j == ncols - 1 && (data.ncols() % 2 == 0)) {
+            if j == 0 || (j == ncols - 1 && data.ncols().is_multiple_of(2)) {
                 freq_energy += power;
             } else {
                 freq_energy += 2.0 * power;

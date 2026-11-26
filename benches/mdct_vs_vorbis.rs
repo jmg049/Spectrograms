@@ -224,8 +224,8 @@ fn bench_mdct_inverse(c: &mut Criterion) {
 
         // ── Our IMDCT (f64) ─────────────────────────────────────────────────
         let rust_params = MdctParams::sine_window(NonZeroUsize::new(window_size).unwrap()).unwrap();
-        let coeffs_f64 = mdct(&signal_f64, &rust_params).unwrap();
-        let coeffs_f32_bench = mdct::<f32>(&signal_f32, &rust_params).unwrap();
+        let coeffs_f64 = mdct(signal_f64, &rust_params).unwrap();
+        let coeffs_f32_bench = mdct::<f32>(signal_f32, &rust_params).unwrap();
 
         group.bench_with_input(
             BenchmarkId::new("rust_f64", label),
