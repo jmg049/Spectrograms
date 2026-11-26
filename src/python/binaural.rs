@@ -1,7 +1,7 @@
 //! Python bindings for binaural audio spectrograms.
 //!
 //! Credit to @barrydn for the original implementation of all the spectrograms in this file.
-//! Taken from https://github.com/QxLabIreland/Binaspect/
+//! Taken from <https://github.com/QxLabIreland/Binaspect/>
 
 use std::num::NonZeroUsize;
 

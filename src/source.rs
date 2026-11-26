@@ -3,7 +3,7 @@
 //! [`SpectrogramSource`] abstracts "a thing that turns a mono signal into a
 //! `[n_bands × n_frames]` feature matrix". It deliberately makes **no**
 //! representation privileged: the crate implements it for every
-//! [`SpectrogramPlan`](crate::SpectrogramPlan) (linear, log-Hz, mel, ERB, CQT)
+//! [`SpectrogramPlan`] (linear, log-Hz, mel, ERB, CQT)
 //! and for the time-domain IIR gammatone bank ([`GammatoneSource`]), and any
 //! downstream consumer can stay generic over the representation while callers
 //! choose — or supply their own implementation for a representation the crate
