@@ -552,11 +552,9 @@ pub fn compute_itd_spectrogram<T: Sample>(
         NonEmptyVec::new(frequencies).expect("Frequency range should have at least one bin");
 
     // Build time axis
-    let hop_size = params.spectrogram_params.stft().hop_size().get() as f64;
-    let sample_rate = params.spectrogram_params.sample_rate_hz;
-    let times: Vec<f64> = (0..num_frames)
-        .map(|frame| frame as f64 * hop_size / sample_rate)
-        .collect();
+    let times = params
+        .spectrogram_params
+        .frame_centre_times_seconds(num_frames);
     let times = NonEmptyVec::new(times).expect("Time axis should have at least one frame");
 
     Ok(ItdSpectrogram {
@@ -902,11 +900,9 @@ pub fn compute_ipd_spectrogram<T: Sample>(
         NonEmptyVec::new(frequencies).expect("Frequency range should have at least one bin");
 
     // Build time axis
-    let hop_size = params.spectrogram_params.stft().hop_size().get() as f64;
-    let sample_rate = params.spectrogram_params.sample_rate_hz;
-    let times: Vec<f64> = (0..num_frames)
-        .map(|frame| frame as f64 * hop_size / sample_rate)
-        .collect();
+    let times = params
+        .spectrogram_params
+        .frame_centre_times_seconds(num_frames);
     let times = NonEmptyVec::new(times).expect("Time axis should have at least one frame");
 
     Ok(IpdSpectrogram {
@@ -1244,11 +1240,9 @@ pub fn compute_ild_spectrogram<T: Sample>(
         NonEmptyVec::new(frequencies).expect("Frequency range should have at least one bin");
 
     // Build time axis
-    let hop_size = params.spectrogram_params.stft().hop_size().get() as f64;
-    let sample_rate = params.spectrogram_params.sample_rate_hz;
-    let times: Vec<f64> = (0..num_frames)
-        .map(|frame| frame as f64 * hop_size / sample_rate)
-        .collect();
+    let times = params
+        .spectrogram_params
+        .frame_centre_times_seconds(num_frames);
     let times = NonEmptyVec::new(times).expect("Time axis should have at least one frame");
 
     Ok(IldSpectrogram {
@@ -1598,11 +1592,9 @@ pub fn compute_ilr_spectrogram<T: Sample>(
         NonEmptyVec::new(frequencies).expect("Frequency range should have at least one bin");
 
     // Build time axis
-    let hop_size = params.spectrogram_params.stft().hop_size().get() as f64;
-    let sample_rate = params.spectrogram_params.sample_rate_hz;
-    let times: Vec<f64> = (0..num_frames)
-        .map(|frame| frame as f64 * hop_size / sample_rate)
-        .collect();
+    let times = params
+        .spectrogram_params
+        .frame_centre_times_seconds(num_frames);
     let times = NonEmptyVec::new(times).expect("Time axis should have at least one frame");
 
     Ok(IlrSpectrogram {

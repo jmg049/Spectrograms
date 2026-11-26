@@ -2124,15 +2124,8 @@ where
 }
 
 fn build_time_axis_seconds(params: &SpectrogramParams, n_frames: NonZeroUsize) -> NonEmptyVec<f64> {
-    let dt = params.frame_period_seconds();
-    let mut times = Vec::with_capacity(n_frames.get());
-
-    for i in 0..n_frames.get() {
-        times.push(i as f64 * dt);
-    }
-
-    // safety: times is guaranteed non-empty since n_frames > 0
-
+    let times = params.frame_centre_times_seconds(n_frames.get());
+    // safety: times has n_frames > 0 entries
     unsafe { NonEmptyVec::new_unchecked(times) }
 }
 
@@ -2655,6 +2648,9 @@ where
     }
 
     /// Time axis in seconds
+    ///
+    /// Each entry is the time of the centre sample of its frame: `i * hop / sr`
+    /// for centred frames and `(i * hop + n_fft / 2) / sr` otherwise.
     ///
     /// # Returns
     ///
@@ -3311,6 +3307,8 @@ where
     }
 
     /// Get the time values in seconds.
+    ///
+    /// Each entry is the time of the centre sample of its frame.
     ///
     /// # Returns
     ///
@@ -4254,6 +4252,26 @@ impl SpectrogramParams {
     #[must_use]
     pub fn nyquist_hz(&self) -> f64 {
         self.sample_rate_hz * 0.5
+    }
+
+    /// Time in seconds of the centre sample of each of `n_frames` STFT frames.
+    ///
+    /// Frame `i` reads `n_fft` samples starting at `i * hop - pad`, where `pad` is
+    /// `n_fft / 2` when the frames are centred and zero otherwise. Its centre
+    /// sample is therefore `i * hop` for centred frames and `i * hop + n_fft / 2`
+    /// for uncentred ones.
+    pub(crate) fn frame_centre_times_seconds(&self, n_frames: usize) -> Vec<f64> {
+        let stft = self.stft();
+        let hop = stft.hop_size().get() as f64;
+        let offset = if stft.centre() {
+            0.0
+        } else {
+            (stft.n_fft().get() / 2) as f64
+        };
+        let sr = self.sample_rate_hz();
+        (0..n_frames)
+            .map(|i| (i as f64).mul_add(hop, offset) / sr)
+            .collect()
     }
 }
 
