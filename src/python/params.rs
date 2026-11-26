@@ -343,6 +343,7 @@ pub struct PyStftResult {
 impl PyStftResult {
     /// Build a `PyStftResult` from a computed Rust [`StftResult`], moving its
     /// complex data onto the Python heap (no copy).
+    #[must_use]
     pub fn from_stft_result<T: PyScalar>(py: Python<'_>, result: StftResult<T>) -> Self {
         let n_bins = result.data.nrows();
         let n_frames = result.data.ncols();
@@ -360,6 +361,11 @@ impl PyStftResult {
         }
     }
 
+    /// Convert back into a Rust [`StftResult`] at precision `T`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `self` unchanged if the stored data is not of precision `T`.
     pub fn try_into_stft_result<T: PyScalar>(self, py: Python<'_>) -> Result<StftResult<T>, Self> {
         let Self {
             data,
@@ -1343,6 +1349,10 @@ impl From<MfccParams> for PyMfccParams {
 }
 
 /// Register all parameter classes with the Python module.
+///
+/// # Errors
+///
+/// Returns the Python error raised if adding a class to the module fails.
 #[inline]
 pub fn register(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyWindowType>()?;

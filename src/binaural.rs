@@ -1731,7 +1731,7 @@ mod tests {
             .map(|i| T::from_f64((i as f64 * 0.05).sin()))
             .collect();
         let right: Vec<T> = (0..n)
-            .map(|i| T::from_f64((i as f64 * 0.05 + 0.3).sin()))
+            .map(|i| T::from_f64((i as f64).mul_add(0.05, 0.3).sin()))
             .collect();
         (left, right)
     }

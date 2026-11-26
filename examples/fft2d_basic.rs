@@ -77,7 +77,7 @@ fn main() -> SpectrogramResult<()> {
 
     let mut planner = Fft2dPlanner::new();
 
-    let images = vec![
+    let images = [
         Array2::<f64>::zeros((64, 64)),
         Array2::<f64>::ones((64, 64)),
         Array2::<f64>::from_shape_fn((64, 64), |(i, j)| (i + j) as f64),

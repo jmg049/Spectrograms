@@ -187,7 +187,7 @@ impl CqtSource {
     /// * `hop_size` – hop between frames in samples.
     /// * `params` – CQT frequency and resolution parameters.
     #[must_use]
-    pub fn new(sample_rate: f64, hop_size: NonZeroUsize, params: CqtParams) -> Self {
+    pub const fn new(sample_rate: f64, hop_size: NonZeroUsize, params: CqtParams) -> Self {
         Self {
             sample_rate,
             hop_size,
@@ -254,7 +254,7 @@ impl ChromaSource {
     /// * `stft_params` – STFT configuration used by the chroma filterbank.
     /// * `params` – chroma parameters (tuning, frequency range, normalization).
     #[must_use]
-    pub fn new(sample_rate: f64, stft_params: StftParams, params: ChromaParams) -> Self {
+    pub const fn new(sample_rate: f64, stft_params: StftParams, params: ChromaParams) -> Self {
         Self {
             sample_rate,
             stft_params,
@@ -319,7 +319,7 @@ impl MfccSource {
     /// * `n_mels` – number of mel filter bands.
     /// * `params` – MFCC parameters (coefficient count, C0 inclusion, liftering).
     #[must_use]
-    pub fn new(
+    pub const fn new(
         sample_rate: f64,
         stft_params: StftParams,
         n_mels: NonZeroUsize,

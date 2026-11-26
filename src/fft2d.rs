@@ -673,7 +673,7 @@ mod tests {
         assert_eq!(spectrum.shape(), &[32, 17]); // 32 x (32/2 + 1)
 
         // All values should be ~zero
-        for val in spectrum.iter() {
+        for val in &spectrum {
             assert!(val.norm() < 1e-10);
         }
     }

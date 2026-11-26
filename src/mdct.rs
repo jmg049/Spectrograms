@@ -543,64 +543,45 @@ mod tests {
     #[test]
     fn c2c_packing_matches_two_r2c() {
         use crate::fft_backend::{C2cPlan, R2cPlan};
-        let n = 8usize;
-        let x: Vec<f64> = (0..16).map(|i| (i as f64 + 1.0) * 0.1).collect();
-        let _params = MdctParams::new(
-            std::num::NonZeroUsize::new(16).unwrap(),
-            std::num::NonZeroUsize::new(8).unwrap(),
-            WindowType::Rectangular,
-        )
-        .unwrap();
-        let analysis_re: Vec<f64> = (0..16).map(|m| (PI * m as f64 / 16.0).cos()).collect();
-        let analysis_im: Vec<f64> = (0..16).map(|m| -(PI * m as f64 / 16.0).sin()).collect();
-        let mut a = vec![0.0f64; n];
-        let mut b = vec![0.0f64; n];
-        for m in 0..n {
-            a[m] = x[m] * analysis_re[m] + x[m + n] * analysis_re[m + n];
-            b[m] = x[m] * analysis_im[m] + x[m + n] * analysis_im[m + n];
+        let half = 8usize;
+        let signal: Vec<f64> = (0..16).map(|i| f64::from(i + 1) * 0.1).collect();
+        let analysis_re: Vec<f64> = (0..16).map(|m| (PI * f64::from(m) / 16.0).cos()).collect();
+        let analysis_im: Vec<f64> = (0..16).map(|m| -(PI * f64::from(m) / 16.0).sin()).collect();
+        let mut real_part = vec![0.0f64; half];
+        let mut imag_part = vec![0.0f64; half];
+        for m in 0..half {
+            real_part[m] =
+                signal[m + half].mul_add(analysis_re[m + half], signal[m] * analysis_re[m]);
+            imag_part[m] =
+                signal[m + half].mul_add(analysis_im[m + half], signal[m] * analysis_im[m]);
         }
-        // R2c for a and b
-        let mut r2c_a_plan = {
+
+        let r2c = |input: &[f64]| {
             let mut planner = crate::RealFftPlanner::new();
-            let p = planner.get_or_create(n);
-            crate::fft_backend::realfft_backend::RealFftPlan::new(n, p)
+            let plan = planner.get_or_create(half);
+            let mut plan = crate::fft_backend::realfft_backend::RealFftPlan::new(half, plan);
+            let mut out = vec![Complex::new(0.0f64, 0.0); half / 2 + 1];
+            plan.process(input, &mut out).unwrap();
+            out
         };
-        let mut out_a = vec![
-            Complex {
-                re: 0.0f64,
-                im: 0.0
-            };
-            n / 2 + 1
-        ];
-        let mut out_b = vec![
-            Complex {
-                re: 0.0f64,
-                im: 0.0
-            };
-            n / 2 + 1
-        ];
-        r2c_a_plan.process(&a, &mut out_a).unwrap();
-        let mut r2c_b_plan = {
-            let mut planner = crate::RealFftPlanner::new();
-            let p = planner.get_or_create(n);
-            crate::fft_backend::realfft_backend::RealFftPlan::new(n, p)
-        };
-        r2c_b_plan.process(&b, &mut out_b).unwrap();
-        eprintln!("A[0..4] = {:?}", &out_a);
-        eprintln!("B[0..4] = {:?}", &out_b);
-        // C2c of z = a + ib
-        let mut c2c_plan = crate::fft_backend::realfft_backend::RealFftC2cPlan::<f64>::new(n);
-        let mut z: Vec<Complex<f64>> = (0..n).map(|m| Complex { re: a[m], im: b[m] }).collect();
-        c2c_plan.forward(&mut z).unwrap();
-        eprintln!("Z[0..8] = {:?}", &z);
-        // Compare for k=0..4
-        for k in 0..=n / 2 {
-            eprintln!(
-                "k={k}: A+iB=({:.6},{:.6}), Z=({:.6},{:.6})",
-                out_a[k].re - out_b[k].im,
-                out_a[k].im + out_b[k].re,
-                z[k].re,
-                z[k].im
+        let spec_re = r2c(&real_part);
+        let spec_im = r2c(&imag_part);
+
+        // C2c of z = re + i * im
+        let mut c2c_plan = crate::fft_backend::realfft_backend::RealFftC2cPlan::<f64>::new(half);
+        let mut packed: Vec<Complex<f64>> = real_part
+            .iter()
+            .zip(&imag_part)
+            .map(|(&re, &im)| Complex::new(re, im))
+            .collect();
+        c2c_plan.forward(&mut packed).unwrap();
+
+        for k in 0..=half / 2 {
+            let want = spec_re[k] + Complex::new(0.0, 1.0) * spec_im[k];
+            assert!(
+                (packed[k] - want).norm() < 1e-12,
+                "k={k}: {} vs {want}",
+                packed[k]
             );
         }
     }

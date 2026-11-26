@@ -177,7 +177,7 @@ fn test_different_windows() {
         let params = SpectrogramParams::new(stft, sample_rate).unwrap();
 
         let spec = LinearPowerSpectrogram::compute(&samples, &params, None);
-        assert!(spec.is_ok(), "Failed with window: {}", window.to_string());
+        assert!(spec.is_ok(), "Failed with window: {window}");
     }
 }
 

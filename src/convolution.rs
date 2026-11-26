@@ -5,7 +5,6 @@
 
 use std::num::NonZeroUsize;
 
-use ndarray::Array1;
 use non_empty_slice::{NonEmptySlice, NonEmptyVec};
 use num_complex::Complex;
 
@@ -33,11 +32,14 @@ pub fn fft_convolve<T: Sample>(
 
     let a_spec = fft(a, n)?;
     let b_spec = fft(b, n)?;
-    let product: Array1<Complex<T>> = &a_spec * &b_spec;
+    let product: Vec<Complex<T>> = a_spec
+        .iter()
+        .zip(b_spec.iter())
+        .map(|(x, y)| x * y)
+        .collect();
 
-    let product_slice = product.as_slice().expect("fft output is contiguous");
     // SAFETY: r2c output size is >= 1 for n >= 1.
-    let product_ne = unsafe { NonEmptySlice::new_unchecked(product_slice) };
+    let product_ne = unsafe { NonEmptySlice::new_unchecked(&product) };
 
     let full = irfft(product_ne, n)?;
     let mut v = full.into_vec();
@@ -77,21 +79,21 @@ pub fn fft_deconvolve<T: Sample>(
         .fold(T::zero(), T::max);
     let eps = T::from_f64(regularization) * max_d2;
 
-    let quotient: Array1<Complex<T>> =
-        Array1::from_iter(num_spec.iter().zip(den_spec.iter()).map(|(nn, dd)| {
+    let quotient: Vec<Complex<T>> = num_spec
+        .iter()
+        .zip(den_spec.iter())
+        .map(|(nn, dd)| {
             let denom = dd.norm_sqr() + eps;
             if denom == T::zero() {
                 Complex::new(T::zero(), T::zero())
             } else {
                 (*nn) * dd.conj() / denom
             }
-        }));
+        })
+        .collect();
 
-    let q_slice = quotient
-        .as_slice()
-        .expect("Array1 from_iter is always contiguous");
     // SAFETY: r2c output size >= 1.
-    let q_ne = unsafe { NonEmptySlice::new_unchecked(q_slice) };
+    let q_ne = unsafe { NonEmptySlice::new_unchecked(&quotient) };
 
     let full = irfft(q_ne, n)?;
     let out_len = if n_len >= d_len {
@@ -328,7 +330,7 @@ mod tests {
         let mut want = vec![0.0; av.len() + bv.len() - 1];
         for (i, &x) in av.iter().enumerate() {
             for (j, &y) in bv.iter().enumerate() {
-                want[i + j] += x * y;
+                want[i + j] = x.mul_add(y, want[i + j]);
             }
         }
         assert_eq!(out.len(), want.len());
@@ -351,7 +353,7 @@ mod tests {
         // A streamed input signal.
         let total = 1024usize;
         let x: Vec<f32> = (0..total)
-            .map(|n| (n as f32 * 0.05).sin() + 0.3 * (n as f32 * 0.21).cos())
+            .map(|n| 0.3f32.mul_add((n as f32 * 0.21).cos(), (n as f32 * 0.05).sin()))
             .collect();
 
         let block = 128usize;
@@ -373,7 +375,7 @@ mod tests {
             let mut acc = 0.0f32;
             for (k, &h) in ir.iter().enumerate() {
                 if n >= k {
-                    acc += h * x[n - k];
+                    acc = h.mul_add(x[n - k], acc);
                 }
             }
             assert!(

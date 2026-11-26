@@ -102,7 +102,7 @@ pub fn minimum_phase_with<T: Sample>(
     } else {
         T::from_f64(1e-300)
     };
-    for x in buf.iter_mut() {
+    for x in &mut buf {
         let log_mag = T::from_f64(0.5) * (x.norm_sqr() + eps).ln();
         x.re = log_mag;
         x.im = T::zero();
@@ -110,7 +110,7 @@ pub fn minimum_phase_with<T: Sample>(
 
     // real cepstrum c = IFFT(Ĥ)
     fft.inverse(&mut buf)?;
-    for x in buf.iter_mut() {
+    for x in &mut buf {
         *x *= inv_n;
     }
 
@@ -127,7 +127,7 @@ pub fn minimum_phase_with<T: Sample>(
 
     // H_min = exp(FFT(c))
     fft.forward(&mut buf)?;
-    for x in buf.iter_mut() {
+    for x in &mut buf {
         let mag = x.re.exp();
         *x = Complex::new(mag * x.im.cos(), mag * x.im.sin());
     }
@@ -160,18 +160,20 @@ mod tests {
         // Linear-phase (symmetric) windowed-sinc-ish low-pass prototype.
         let taps = 64;
         let fc = 0.15; // normalized cutoff
-        let mid = (taps - 1) as f64 / 2.0;
+        let mid = f64::from(taps - 1) / 2.0;
         let lin: Vec<f32> = (0..taps)
             .map(|k| {
-                let x = k as f64 - mid;
+                let x = f64::from(k) - mid;
                 let sinc = if x.abs() < 1e-9 {
                     2.0 * fc
                 } else {
                     (2.0 * std::f64::consts::PI * fc * x).sin() / (std::f64::consts::PI * x)
                 };
                 // Hann window
-                let w =
-                    0.5 - 0.5 * (2.0 * std::f64::consts::PI * k as f64 / (taps - 1) as f64).cos();
+                let w = 0.5f64.mul_add(
+                    -(2.0 * std::f64::consts::PI * f64::from(k) / f64::from(taps - 1)).cos(),
+                    0.5,
+                );
                 (sinc * w) as f32
             })
             .collect();
@@ -185,7 +187,7 @@ mod tests {
             let a = mag_at(&lin, n, k);
             let b = mag_at(&mp, n, k);
             assert!(
-                (a - b).abs() < 1e-2 + 1e-2 * a,
+                (a - b).abs() < 1e-2f64.mul_add(a, 1e-2),
                 "bin {k}: linear {a} vs min-phase {b}"
             );
         }
@@ -194,10 +196,10 @@ mod tests {
     #[test]
     fn energy_is_front_loaded() {
         let taps = 64;
-        let mid = (taps - 1) as f64 / 2.0;
+        let mid = f64::from(taps - 1) / 2.0;
         let lin: Vec<f32> = (0..taps)
             .map(|k| {
-                let x = k as f64 - mid;
+                let x = f64::from(k) - mid;
                 let sinc = if x.abs() < 1e-9 {
                     0.3
                 } else {
@@ -213,7 +215,7 @@ mod tests {
             let (mut num, mut den) = (0.0f64, 0.0f64);
             for (i, &v) in h.iter().enumerate() {
                 let e = f64::from(v) * f64::from(v);
-                num += i as f64 * e;
+                num = (i as f64).mul_add(e, num);
                 den += e;
             }
             num / den

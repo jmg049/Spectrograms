@@ -23,7 +23,7 @@ use std::num::NonZeroUsize;
 /// time. This enum lets the Python plan classes hold either an `f32`- or
 /// `f64`-precision plan behind a single type while remaining generic over the
 /// frequency (`F`) and amplitude (`A`) scales.
-pub(crate) enum DualPlan<F, A>
+pub enum DualPlan<F, A>
 where
     A: AmpScaleSpec + 'static,
     F: Copy + Clone + 'static,
@@ -42,7 +42,7 @@ where
     F: Copy + Clone + 'static,
 {
     /// The NumPy dtype name this plan computes in (`"float32"` / `"float64"`).
-    fn dtype(&self) -> &'static str {
+    const fn dtype(&self) -> &'static str {
         match self {
             Self::F32(_) => "float32",
             Self::F64(_) => "float64",
@@ -682,7 +682,7 @@ macro_rules! impl_plan {
         impl $py_name {
             /// The NumPy dtype the plan computes in (``"float32"`` / ``"float64"``).
             #[getter]
-            fn dtype(&self) -> &'static str {
+            const fn dtype(&self) -> &'static str {
                 self.inner.dtype()
             }
 

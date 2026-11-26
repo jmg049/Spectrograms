@@ -11,7 +11,7 @@ use num_complex::Complex;
 use crate::{Sample, SpectrogramError, SpectrogramResult, nzu};
 
 /// Center-frequency spacing strategy for the ERB filterbank.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ErbSpacing {
     /// Linear spacing on the ERB scale (Glasberg & Moore, 1990).
@@ -439,8 +439,8 @@ fn iir_gain(cf: f64, b_val: f64, t: f64) -> f64 {
     let x01: Complex<f64> = x_exp * (-2.0 * t);
     let x02: Complex<f64> = Complex::new(cos1, sin1) * (2.0 * t * exp_bt_neg);
 
-    let s1 = f64::sqrt(3.0 - 2.0 * 2.0_f64.sqrt()); // √2 − 1 ≈ 0.414
-    let s2 = f64::sqrt(3.0 + 2.0 * 2.0_f64.sqrt()); // 1 + √2 ≈ 2.414
+    let s1 = f64::sqrt(2.0f64.mul_add(-2.0_f64.sqrt(), 3.0)); // √2 − 1 ≈ 0.414
+    let s2 = f64::sqrt(2.0f64.mul_add(2.0_f64.sqrt(), 3.0)); // 1 + √2 ≈ 2.414
 
     let x1 = x01 + x02 * (cos1 - s1 * sin1);
     let x2 = x01 + x02 * (cos1 + s1 * sin1);
@@ -448,8 +448,8 @@ fn iir_gain(cf: f64, b_val: f64, t: f64) -> f64 {
     let x4 = x01 + x02 * (cos1 + s2 * sin1);
 
     // x5 = -2·exp(-2BT) − 2·xExp + 2·(1+xExp)·exp(-BT)
-    let exp_2bt_neg = exp_bt_neg * exp_bt_neg;
-    let x5 = Complex::new(-2.0 * exp_2bt_neg, 0.0) - x_exp * 2.0
+    let exp_neg_2bt = exp_bt_neg * exp_bt_neg;
+    let x5 = Complex::new(-2.0 * exp_neg_2bt, 0.0) - x_exp * 2.0
         + (Complex::new(1.0, 0.0) + x_exp) * (2.0 * exp_bt_neg);
 
     ((x1 * x2 * x3 * x4) / x5.powi(4)).norm()
@@ -474,8 +474,8 @@ fn make_iir_bank(center_freqs: &[f64], sample_rate: f64) -> Vec<IirBandCoeffs> {
             let b1 = -2.0 * cos1 * exp_bt; // B1
             let b2 = f64::exp(-2.0 * b_val * t); // B2
 
-            let s1 = f64::sqrt(3.0 - 2.0 * 2.0_f64.sqrt());
-            let s2 = f64::sqrt(3.0 + 2.0 * 2.0_f64.sqrt());
+            let s1 = f64::sqrt(2.0f64.mul_add(-2.0_f64.sqrt(), 3.0));
+            let s2 = f64::sqrt(2.0f64.mul_add(2.0_f64.sqrt(), 3.0));
             let b_sin = sin1 * t;
 
             let a11 = -exp_bt * (t * cos1 + b_sin * s2);
@@ -503,7 +503,10 @@ fn make_iir_bank(center_freqs: &[f64], sample_rate: f64) -> Vec<IirBandCoeffs> {
 ///
 /// Matches C++ `SignalFilter::Filter` with a 3-element denominator [1, b1, b2]
 /// and 3-element numerator [a0, a1, 0].  State is `[z0, z1]`.
+///
+/// Uses separate multiplies and adds, with the same rounding as the C++ filter.
 #[inline]
+#[allow(clippy::suboptimal_flops)]
 fn apply_iir2_section(
     a: &[f64; 3],
     b: &[f64; 3],
@@ -546,9 +549,43 @@ fn iir4_rms(coeffs: &IirBandCoeffs, windowed_frame: &[f64]) -> f64 {
 /// Hann window: `w[i] = 0.5 − 0.5·cos(2π·i / (N−1))`.
 /// Matches the C++ `AnalysisWindow::ApplyHannWindow`.
 fn hann_window(size: usize) -> Vec<f64> {
+    if size == 1 {
+        return vec![1.0];
+    }
     (0..size)
-        .map(|i| 0.5 - 0.5 * f64::cos(2.0 * std::f64::consts::PI * i as f64 / (size - 1) as f64))
+        .map(|i| {
+            0.5f64.mul_add(
+                -f64::cos(2.0 * std::f64::consts::PI * i as f64 / (size - 1) as f64),
+                0.5,
+            )
+        })
         .collect()
+}
+
+/// Compute the gammatone band centre frequencies (Hz, low→high) for `erb_params`.
+///
+/// Uses the spacing strategy in `erb_params` ([`ErbSpacing::AppleTr35`] for
+/// Apple TR #35 geometric centres, or ERB-linear spacing otherwise). This is the
+/// same axis used by [`gammatone_iir_spectrogram`], exposed so callers that hold
+/// only the parameters (e.g. a [`crate::source::SpectrogramSource`]) can report
+/// the frequency axis without running the filter bank.
+#[must_use]
+pub fn gammatone_center_frequencies(erb_params: &ErbParams) -> Vec<f64> {
+    match erb_params.spacing() {
+        ErbSpacing::AppleTr35 => apple_tr35_center_freqs(
+            erb_params.n_filters().get(),
+            erb_params.f_min(),
+            erb_params.f_max(),
+        ),
+        ErbSpacing::Linear => {
+            let erb_min = hz_to_erb(erb_params.f_min());
+            let erb_max = hz_to_erb(erb_params.f_max());
+            let step = (erb_max - erb_min) / (erb_params.n_filters().get() - 1) as f64;
+            (0..erb_params.n_filters().get())
+                .map(|i| erb_to_hz((i as f64).mul_add(step, erb_min)))
+                .collect()
+        }
+    }
 }
 
 /// Build a gammatone magnitude spectrogram using the **time-domain IIR filter
@@ -577,32 +614,6 @@ fn hann_window(size: usize) -> Vec<f64> {
 ///
 /// Returns `SpectrogramError::InvalidInput` if `sample_rate ≤ 0` or if the
 /// signal is shorter than `frame_size`.
-/// Compute the gammatone band centre frequencies (Hz, low→high) for `erb_params`.
-///
-/// Uses the spacing strategy in `erb_params` ([`ErbSpacing::AppleTr35`] for
-/// Apple TR #35 geometric centres, or ERB-linear spacing otherwise). This is the
-/// same axis used by [`gammatone_iir_spectrogram`], exposed so callers that hold
-/// only the parameters (e.g. a [`crate::source::SpectrogramSource`]) can report
-/// the frequency axis without running the filter bank.
-#[must_use]
-pub fn gammatone_center_frequencies(erb_params: &ErbParams) -> Vec<f64> {
-    match erb_params.spacing() {
-        ErbSpacing::AppleTr35 => apple_tr35_center_freqs(
-            erb_params.n_filters().get(),
-            erb_params.f_min(),
-            erb_params.f_max(),
-        ),
-        ErbSpacing::Linear => {
-            let erb_min = hz_to_erb(erb_params.f_min());
-            let erb_max = hz_to_erb(erb_params.f_max());
-            let step = (erb_max - erb_min) / (erb_params.n_filters().get() - 1) as f64;
-            (0..erb_params.n_filters().get())
-                .map(|i| erb_to_hz((i as f64).mul_add(step, erb_min)))
-                .collect()
-        }
-    }
-}
-
 pub fn gammatone_iir_spectrogram<T: Sample>(
     samples: &[T],
     sample_rate: f64,

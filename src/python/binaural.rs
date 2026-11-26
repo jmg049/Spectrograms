@@ -63,7 +63,7 @@ macro_rules! binaural_result_class {
         $hist:item
     ) => {
         /// Owned binaural result in the precision requested at compute time.
-        pub(crate) enum $enum {
+        pub enum $enum {
             F32($rust<f32>),
             F64($rust<f64>),
         }
@@ -137,7 +137,7 @@ macro_rules! binaural_result_class {
 
             /// NumPy dtype name of the stored data (`"float32"` / `"float64"`).
             #[getter]
-            fn dtype(&self) -> &'static str {
+            const fn dtype(&self) -> &'static str {
                 match &self.inner {
                     $enum::F32(_) => "float32",
                     $enum::F64(_) => "float64",
@@ -1076,18 +1076,22 @@ fn py_compute_itd_spectrogram_diff(
                 "Failed to create STFT plan: {e}"
             ))
         })?;
-        let (lr, rr) = read_stereo::<T>(py, reference)?;
-        let (lt, rt) = read_stereo::<T>(py, test)?;
-        let (lr_s, rr_s) = as_stereo_slices(&lr, &rr)?;
-        let (lt_s, rt_s) = as_stereo_slices(&lt, &rt)?;
+        let (ref_left, ref_right) = read_stereo::<T>(py, reference)?;
+        let (test_left, test_right) = read_stereo::<T>(py, test)?;
+        let (ref_left_s, ref_right_s) = as_stereo_slices(&ref_left, &ref_right)?;
+        let (test_left_s, test_right_s) = as_stereo_slices(&test_left, &test_right)?;
 
-        let (time_diff, mean_deg, mean_itd) =
-            compute_itd_spectrogram_diff([lr_s, rr_s], [lt_s, rt_s], &params.inner, &mut plan)
-                .map_err(|e| {
-                    PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(format!(
-                        "Failed to compute ITD diff: {e}"
-                    ))
-                })?;
+        let (time_diff, mean_deg, mean_itd) = compute_itd_spectrogram_diff(
+            [ref_left_s, ref_right_s],
+            [test_left_s, test_right_s],
+            &params.inner,
+            &mut plan,
+        )
+        .map_err(|e| {
+            PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(format!(
+                "Failed to compute ITD diff: {e}"
+            ))
+        })?;
 
         Ok((
             array1_to_py(py, time_diff),
@@ -1136,18 +1140,22 @@ fn py_compute_ilr_spectrogram_diff(
                 "Failed to create STFT plan: {e}"
             ))
         })?;
-        let (lr, rr) = read_stereo::<T>(py, reference)?;
-        let (lt, rt) = read_stereo::<T>(py, test)?;
-        let (lr_s, rr_s) = as_stereo_slices(&lr, &rr)?;
-        let (lt_s, rt_s) = as_stereo_slices(&lt, &rt)?;
+        let (ref_left, ref_right) = read_stereo::<T>(py, reference)?;
+        let (test_left, test_right) = read_stereo::<T>(py, test)?;
+        let (ref_left_s, ref_right_s) = as_stereo_slices(&ref_left, &ref_right)?;
+        let (test_left_s, test_right_s) = as_stereo_slices(&test_left, &test_right)?;
 
-        let (time_diff, mean_diff) =
-            compute_ilr_spectrogram_diff([lr_s, rr_s], [lt_s, rt_s], &params.inner, &mut plan)
-                .map_err(|e| {
-                    PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(format!(
-                        "Failed to compute ILR diff: {e}"
-                    ))
-                })?;
+        let (time_diff, mean_diff) = compute_ilr_spectrogram_diff(
+            [ref_left_s, ref_right_s],
+            [test_left_s, test_right_s],
+            &params.inner,
+            &mut plan,
+        )
+        .map_err(|e| {
+            PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(format!(
+                "Failed to compute ILR diff: {e}"
+            ))
+        })?;
 
         Ok((
             array1_to_py(py, time_diff),

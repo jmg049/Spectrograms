@@ -5269,9 +5269,9 @@ mod tests {
         // Row 0: 2.0 * 2.0 = 4.0
         // Row 1: 0.5 * 3.0 + 1.5 * 4.0 = 1.5 + 6.0 = 7.5
         // Row 2: 3.0 * 1.0 + 1.0 * 5.0 = 3.0 + 5.0 = 8.0
-        assert_eq!(output[0], 4.0);
-        assert_eq!(output[1], 7.5);
-        assert_eq!(output[2], 8.0);
+        for (got, want) in output.iter().zip([4.0f64, 7.5, 8.0]) {
+            assert!((got - want).abs() < 1e-12, "{got} != {want}");
+        }
     }
 
     /// Build a Mel power-spectrogram plan natively at precision `T`.
@@ -5312,8 +5312,10 @@ mod tests {
         let sig_f64: Vec<f64> = (0..n)
             .map(|i| {
                 let t = i as f64 / sample_rate;
-                (2.0 * std::f64::consts::PI * 440.0 * t).sin()
-                    + 0.5 * (2.0 * std::f64::consts::PI * 1_500.0 * t).sin()
+                0.5f64.mul_add(
+                    (2.0 * std::f64::consts::PI * 1_500.0 * t).sin(),
+                    (2.0 * std::f64::consts::PI * 440.0 * t).sin(),
+                )
             })
             .collect();
         let sig_f32: Vec<f32> = sig_f64.iter().map(|&x| x as f32).collect();
@@ -5395,15 +5397,13 @@ mod tests {
             let nnz = matrix.values[row_idx].len();
             assert!(
                 nnz <= 2,
-                "Row {} has {} non-zeros, expected at most 2",
-                row_idx,
-                nnz
+                "Row {row_idx} has {nnz} non-zeros, expected at most 2"
             );
-            assert!(nnz >= 1, "Row {} has no non-zeros", row_idx);
+            assert!(nnz >= 1, "Row {row_idx} has no non-zeros");
         }
 
         // Total non-zeros should be close to n_bins * 2
-        let total_nnz: usize = matrix.values.iter().map(|v| v.len()).sum();
+        let total_nnz: usize = matrix.values.iter().map(Vec::len).sum();
         assert!(total_nnz <= n_bins.get() * 2);
         assert!(total_nnz >= n_bins.get()); // At least 1 per row
     }
@@ -5424,7 +5424,7 @@ mod tests {
         let n_fft_bins = r2c_output_size(n_fft.get());
 
         // Calculate sparsity
-        let total_nnz: usize = matrix.values.iter().map(|v| v.len()).sum();
+        let total_nnz: usize = matrix.values.iter().map(Vec::len).sum();
         let total_elements = n_mels.get() * n_fft_bins;
         let sparsity = 1.0 - (total_nnz as f64 / total_elements as f64);
 
@@ -5440,8 +5440,7 @@ mod tests {
             let nnz = matrix.values[row_idx].len();
             assert!(
                 nnz < n_fft_bins / 2,
-                "Mel filter {} is not sparse enough",
-                row_idx
+                "Mel filter {row_idx} is not sparse enough"
             );
         }
     }
