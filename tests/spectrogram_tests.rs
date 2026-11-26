@@ -318,3 +318,73 @@ fn test_mel_frequencies_match_planner() {
     assert!(direct.frequencies()[0] > 125.0);
     assert!(*direct.frequencies().last() < 7600.0);
 }
+
+#[test]
+fn test_times_are_frame_centres() {
+    let sample_rate = 16000.0;
+    let n_fft = 512;
+    let hop = 128;
+    let samples = sine_wave(440.0, sample_rate, 0.5);
+
+    for centre in [true, false] {
+        let stft = StftParams::new(nzu!(512), nzu!(128), WindowType::Hanning, centre).unwrap();
+        let params = SpectrogramParams::new(stft, sample_rate).unwrap();
+        let spec = LinearPowerSpectrogram::compute(&samples, &params, None).unwrap();
+        let offset = if centre { 0 } else { n_fft / 2 };
+        for (i, &t) in spec.times().iter().enumerate() {
+            let want = (i * hop + offset) as f64 / sample_rate;
+            assert!(
+                (t - want).abs() < 1e-12,
+                "centre={centre} frame {i}: {t} != {want}"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_uncentred_impulse_peaks_at_its_time() {
+    // A click at a known time must land in the frame whose reported time is
+    // closest to it, whether or not the frames are centred.
+    let sample_rate = 16000.0;
+    let click = 4016usize;
+    let mut v = vec![0.0; 8000];
+    v[click] = 1.0;
+    let samples = NonEmptyVec::new(v).unwrap();
+
+    for centre in [true, false] {
+        let stft = StftParams::new(nzu!(512), nzu!(64), WindowType::Hanning, centre).unwrap();
+        let params = SpectrogramParams::new(stft, sample_rate).unwrap();
+        let spec = LinearPowerSpectrogram::compute(&samples, &params, None).unwrap();
+        let energy: Vec<f64> = spec.data().columns().into_iter().map(|c| c.sum()).collect();
+        let peak = energy
+            .iter()
+            .enumerate()
+            .fold((0, f64::MIN), |b, (i, &e)| if e > b.1 { (i, e) } else { b })
+            .0;
+        let click_time = click as f64 / sample_rate;
+        assert!(
+            (spec.times()[peak] - click_time).abs() <= 0.5 * 64.0 / sample_rate,
+            "centre={centre}: peak frame time {} vs click {click_time}",
+            spec.times()[peak]
+        );
+    }
+}
+
+#[test]
+fn test_binaural_times_match_spectrogram_times() {
+    use spectrograms::StftPlan;
+    use spectrograms::binaural::{ITDSpectrogramParams, compute_itd_spectrogram};
+
+    let sample_rate = 16000.0;
+    let left = sine_wave(500.0, sample_rate, 0.25);
+    let right = sine_wave(500.0, sample_rate, 0.25);
+    for centre in [true, false] {
+        let stft = StftParams::new(nzu!(512), nzu!(256), WindowType::Hanning, centre).unwrap();
+        let params = SpectrogramParams::new(stft, sample_rate).unwrap();
+        let itd_params = ITDSpectrogramParams::new(params.clone(), 100.0, 4000.0, None).unwrap();
+        let mut plan = StftPlan::<f64>::new(&params).unwrap();
+        let itd = compute_itd_spectrogram([&left, &right], &itd_params, &mut plan).unwrap();
+        let spec = LinearPowerSpectrogram::compute(&left, &params, None).unwrap();
+        assert_eq!(itd.times(), spec.times(), "centre={centre}");
+    }
+}
