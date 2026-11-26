@@ -1642,6 +1642,7 @@ enum MappingKind {
     },
     Mel {
         matrix: SparseMatrix,
+        frequencies: NonEmptyVec<f64>,
     }, // shape: (n_mels, out_len)
     LogHz {
         matrix: SparseMatrix,
@@ -1699,7 +1700,7 @@ impl FrequencyMapping<Mel> {
             ));
         }
 
-        let matrix = build_mel_filterbank_matrix(
+        let (matrix, frequencies) = build_mel_filterbank_matrix(
             params.sample_rate_hz(),
             n_fft,
             mel.n_mels(),
@@ -1716,7 +1717,10 @@ impl FrequencyMapping<Mel> {
         }
 
         Ok(Self {
-            kind: MappingKind::Mel { matrix },
+            kind: MappingKind::Mel {
+                matrix,
+                frequencies,
+            },
             _marker: PhantomData,
         })
     }
@@ -1811,7 +1815,7 @@ impl<FreqScale> FrequencyMapping<FreqScale> {
         match &self.kind {
             MappingKind::Identity { out_len } => *out_len,
             // safety: matrix.nrows() > 0
-            MappingKind::LogHz { matrix, .. } | MappingKind::Mel { matrix } => unsafe {
+            MappingKind::LogHz { matrix, .. } | MappingKind::Mel { matrix, .. } => unsafe {
                 NonZeroUsize::new_unchecked(matrix.nrows())
             },
             MappingKind::Erb { filterbank, .. } => filterbank.num_filters(),
@@ -1842,7 +1846,7 @@ impl<FreqScale> FrequencyMapping<FreqScale> {
                 out.copy_from_slice(spectrum);
                 Ok(())
             }
-            MappingKind::LogHz { matrix, .. } | MappingKind::Mel { matrix } => {
+            MappingKind::LogHz { matrix, .. } | MappingKind::Mel { matrix, .. } => {
                 let out_bins = matrix.nrows();
                 let in_bins = matrix.ncols();
 
@@ -1921,16 +1925,9 @@ impl<FreqScale> FrequencyMapping<FreqScale> {
                 // safety: out_len > 0
                 unsafe { NonEmptyVec::new_unchecked(f) }
             }
-            MappingKind::Mel { matrix } => {
-                // For mel, the axis is defined by the mel band centre frequencies.
-                // We compute and store them consistently with how we built the filterbank.
-                let n_mels = matrix.nrows();
-                // safety: n_mels > 0
-                let n_mels = unsafe { NonZeroUsize::new_unchecked(n_mels) };
-                mel_band_centres_hz(n_mels, params.sample_rate_hz(), params.nyquist_hz())
-            }
-            MappingKind::LogHz { frequencies, .. } => {
-                // Frequencies are stored when the mapping is created
+            MappingKind::Mel { frequencies, .. } | MappingKind::LogHz { frequencies, .. } => {
+                // Band centres are stored when the mapping is created, from the
+                // same points used to build the filterbank.
                 frequencies.clone()
             }
             MappingKind::Erb { filterbank, .. } => {
@@ -2307,7 +2304,7 @@ fn build_mel_filterbank_matrix(
     f_min: f64,
     f_max: f64,
     norm: MelNorm,
-) -> SpectrogramResult<SparseMatrix> {
+) -> SpectrogramResult<(SparseMatrix, NonEmptyVec<f64>)> {
     if sample_rate_hz <= 0.0 || !sample_rate_hz.is_finite() {
         return Err(SpectrogramError::invalid_input(
             "sample_rate_hz must be finite and > 0",
@@ -2429,7 +2426,11 @@ fn build_mel_filterbank_matrix(
         }
     }
 
-    Ok(fb)
+    // Band centres are the interior points of the triangle edges.
+    // safety: n_mels > 0, so the slice is non-empty
+    let centres = unsafe { NonEmptyVec::new_unchecked(hz_points[1..=n_mels].to_vec()) };
+
+    Ok((fb, centres))
 }
 
 /// Build a logarithmic frequency interpolation matrix.
@@ -2506,28 +2507,6 @@ fn build_loghz_matrix(
     }
 
     Ok((matrix, log_frequencies))
-}
-
-fn mel_band_centres_hz(
-    n_mels: NonZeroUsize,
-    sample_rate_hz: f64,
-    nyquist_hz: f64,
-) -> NonEmptyVec<f64> {
-    let f_min = 0.0;
-    let f_max = nyquist_hz.min(sample_rate_hz * 0.5);
-
-    let mel_min = hz_to_mel(f_min);
-    let mel_max = hz_to_mel(f_max);
-    let n_mels = n_mels.get();
-    let step = (mel_max - mel_min) / (n_mels + 1) as f64;
-
-    let mut centres = Vec::with_capacity(n_mels);
-    for i in 0..n_mels {
-        let mel = (i as f64 + 1.0).mul_add(step, mel_min);
-        centres.push(mel_to_hz(mel));
-    }
-    // safety: centres is guaranteed non-empty since n_mels > 0
-    unsafe { NonEmptyVec::new_unchecked(centres) }
 }
 
 /// Spectrogram structure holding the computed spectrogram data and metadata.
@@ -5420,7 +5399,7 @@ mod tests {
         let f_min = 0.0;
         let f_max = sample_rate / 2.0;
 
-        let matrix =
+        let (matrix, _) =
             build_mel_filterbank_matrix(sample_rate, n_fft, n_mels, f_min, f_max, MelNorm::None)
                 .unwrap();
 
@@ -5446,6 +5425,45 @@ mod tests {
                 "Mel filter {} is not sparse enough",
                 row_idx
             );
+        }
+    }
+
+    #[test]
+    fn mel_axis_matches_filterbank_centres() {
+        let sample_rate = 16000.0;
+        let n_fft = nzu!(8192);
+        let n_mels = nzu!(24);
+        let f_min = 250.0;
+        let f_max = 5000.0;
+        let stft = StftParams::new(n_fft, nzu!(2048), WindowType::Hanning, true).unwrap();
+        let params = SpectrogramParams::new(stft, sample_rate).unwrap();
+        let df = sample_rate / n_fft.get() as f64;
+
+        for norm in [MelNorm::None, MelNorm::Slaney, MelNorm::L1, MelNorm::L2] {
+            let mel = MelParams::with_norm(n_mels, f_min, f_max, norm).unwrap();
+            let mapping = FrequencyMapping::<Mel>::new_mel(&params, &mel).unwrap();
+            let MappingKind::Mel { matrix, .. } = &mapping.kind else {
+                panic!("mel mapping expected");
+            };
+            let axis = mapping.frequencies_hz(&params);
+            assert_eq!(axis.len(), n_mels);
+
+            for (m, &centre) in axis.iter().enumerate() {
+                // Each triangle peaks at its centre, so the strongest bin is one
+                // of the two FFT bins bracketing the reported centre.
+                let (peak_bin, _) = matrix.indices[m].iter().zip(&matrix.values[m]).fold(
+                    (0, f64::MIN),
+                    |best, (&k, &w)| {
+                        if w > best.1 { (k, w) } else { best }
+                    },
+                );
+                let lower = (centre / df).floor() as usize;
+                assert!(
+                    peak_bin == lower || peak_bin == lower + 1,
+                    "{norm:?} band {m}: peak bin {peak_bin} does not bracket centre {centre} Hz"
+                );
+            }
+            assert!(*axis.first() > f_min && *axis.last() < f_max);
         }
     }
 }

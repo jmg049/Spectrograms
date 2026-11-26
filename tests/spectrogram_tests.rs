@@ -5,6 +5,7 @@ use spectrograms::{
     SpectrogramPlanner, StftParams, WindowType, nzu,
 };
 use std::f64::consts::PI;
+use std::num::NonZeroUsize;
 
 /// Generate a sine wave at a specific frequency
 fn sine_wave(freq: f64, sample_rate: f64, duration: f64) -> NonEmptyVec<f64> {
@@ -233,4 +234,87 @@ fn test_time_axis() {
         let dt = times[i] - times[i - 1];
         assert!((dt - expected_dt).abs() < 1e-6);
     }
+}
+
+/// Mel band centres from `librosa.mel_frequencies(n_mels + 2, fmin, fmax)[1:-1]`
+/// (Slaney scale, librosa 0.11.0).
+const MEL_8_300_6000: [f64; 8] = [
+    570.8243121733832,
+    841.6486243467664,
+    1122.9854445616181,
+    1484.8080533896587,
+    1963.20884307759,
+    2595.7489607760044,
+    3432.091644823245,
+    4537.90148294776,
+];
+const MEL_10_0_4000: [f64; 10] = [
+    213.11369887646455,
+    426.2273977529291,
+    639.3410966293936,
+    852.4547955058582,
+    1069.9578529953026,
+    1332.955212798976,
+    1660.597746307455,
+    2068.7753411091335,
+    2577.283644698391,
+    3210.7841065374623,
+];
+
+#[test]
+fn test_mel_frequencies_follow_f_min_and_f_max() {
+    use spectrograms::MelNorm;
+
+    let sample_rate = 16000.0;
+    let samples = sine_wave(440.0, sample_rate, 0.25);
+    let stft = StftParams::new(nzu!(1024), nzu!(256), WindowType::Hanning, true).unwrap();
+    let params = SpectrogramParams::new(stft, sample_rate).unwrap();
+
+    let cases: [(NonZeroUsize, f64, f64, &[f64]); 2] = [
+        (nzu!(8), 300.0, 6000.0, &MEL_8_300_6000),
+        (nzu!(10), 0.0, 4000.0, &MEL_10_0_4000),
+    ];
+    for (n_mels, f_min, f_max, expected) in cases {
+        for norm in [MelNorm::None, MelNorm::Slaney, MelNorm::L1, MelNorm::L2] {
+            let mel = MelParams::with_norm(n_mels, f_min, f_max, norm).unwrap();
+            let power = MelPowerSpectrogram::compute(&samples, &params, &mel, None).unwrap();
+            let db = MelDbSpectrogram::compute(
+                &samples,
+                &params,
+                &mel,
+                Some(&LogParams::new(-80.0).unwrap()),
+            )
+            .unwrap();
+            for freqs in [power.frequencies(), db.frequencies()] {
+                assert_eq!(freqs.len().get(), expected.len());
+                for (got, want) in freqs.iter().zip(expected) {
+                    assert!(
+                        (got - want).abs() <= 1e-9 * want,
+                        "{norm:?} f_min={f_min} f_max={f_max}: {got} != {want}"
+                    );
+                }
+            }
+            let (lo, hi) = power.frequency_range();
+            assert_eq!(lo, power.frequencies()[0]);
+            assert_eq!(hi, *power.frequencies().last());
+        }
+    }
+}
+
+#[test]
+fn test_mel_frequencies_match_planner() {
+    let sample_rate = 22050.0;
+    let samples = sine_wave(1000.0, sample_rate, 0.25);
+    let stft = StftParams::new(nzu!(2048), nzu!(512), WindowType::Hanning, true).unwrap();
+    let params = SpectrogramParams::new(stft, sample_rate).unwrap();
+    let mel = MelParams::new(nzu!(40), 125.0, 7600.0).unwrap();
+
+    let direct = MelPowerSpectrogram::compute(&samples, &params, &mel, None).unwrap();
+    let mut plan = SpectrogramPlanner::new()
+        .mel_plan::<spectrograms::Power, f64>(&params, &mel, None)
+        .unwrap();
+    let planned = plan.compute(&samples).unwrap();
+    assert_eq!(direct.frequencies(), planned.frequencies());
+    assert!(direct.frequencies()[0] > 125.0);
+    assert!(*direct.frequencies().last() < 7600.0);
 }
