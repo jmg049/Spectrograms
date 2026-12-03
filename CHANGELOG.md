@@ -2,6 +2,12 @@
 
 > Date format = YYYY-MM-DD
 
+## [Unreleased]
+
+### Fixed
+
+- Python: `ChromaNorm` is exported, so `ChromaParams(norm=spectrograms.ChromaNorm.l1)` works. The `ChromaParams` signature and stub now show `norm: ChromaNorm | None = None`; `None` means `ChromaNorm.l2`.
+
 ## [2.2.1] - 2026-11-26
 
 The mel and uncentred time-axis fixes below change reported axis values, not spectrogram data.
