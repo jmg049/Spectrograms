@@ -45,7 +45,11 @@ LogHz Spectrograms
 Audio Features
 --------------
 
-.. autofunction:: spectrograms.compute_cqt
+.. autofunction:: spectrograms.compute_cqt_power_spectrogram
+
+.. autofunction:: spectrograms.compute_cqt_magnitude_spectrogram
+
+.. autofunction:: spectrograms.compute_cqt_db_spectrogram
 
 .. autofunction:: spectrograms.compute_chromagram
 
@@ -59,46 +63,4 @@ Low-Level Audio Functions
 Image Processing Functions
 ===========================
 
-2D FFT Operations
------------------
-
-.. autofunction:: spectrograms.fft2d
-
-.. autofunction:: spectrograms.ifft2d
-
-.. autofunction:: spectrograms.power_spectrum_2d
-
-.. autofunction:: spectrograms.magnitude_spectrum_2d
-
-Frequency Shifting
-------------------
-
-.. autofunction:: spectrograms.fftshift
-
-.. autofunction:: spectrograms.ifftshift
-
-Kernels
--------
-
-.. autofunction:: spectrograms.gaussian_kernel_2d
-
-Convolution
------------
-
-.. autofunction:: spectrograms.convolve_fft
-
-Spatial Filtering
------------------
-
-.. autofunction:: spectrograms.lowpass_filter
-
-.. autofunction:: spectrograms.highpass_filter
-
-.. autofunction:: spectrograms.bandpass_filter
-
-Feature Enhancement
--------------------
-
-.. autofunction:: spectrograms.detect_edges_fft
-
-.. autofunction:: spectrograms.sharpen_fft
+The 2D FFT functions are in :doc:`fft2d` and the image filters are in :doc:`image_ops`.

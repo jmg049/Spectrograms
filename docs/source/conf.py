@@ -59,14 +59,11 @@ exclude_patterns = []
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = "sphinx_rtd_theme"
-html_static_path = ["_static"]
 
 # Theme options
 html_theme_options = {
-    "description": "Unified Spectrogram computation API powered by Rust",
     "canonical_url": "",
     "logo_only": False,
-    "display_version": True,
     "prev_next_buttons_location": "bottom",
     "style_external_links": False,
     "style_nav_header_background": "#009E73",
@@ -75,8 +72,4 @@ html_theme_options = {
     "navigation_depth": 4,
     "includehidden": True,
     "titles_only": False,
-    "github_user": "jmg049",
-    "github_repo": "Spectrograms",
-    "github_banner": True,
-    "fixed_sidebar": True,
 }

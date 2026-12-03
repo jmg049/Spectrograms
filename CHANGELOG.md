@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- Sphinx docs build without warnings: each 2D FFT and image function and `Fft2dPlanner` is documented on one page only; the API page lists the real CQT functions; theme options that `sphinx_rtd_theme` does not have and the missing `_static` folder are removed; a duplicated line in the performance guide is gone. The CQT examples in the guides and the Python README call `compute_cqt_*_spectrogram`, since `compute_cqt` does not exist.
 - **The `fftw` feature** builds, passes Clippy and runs the tests. Tests, doc examples, the `f32_spectrogram` example and the `mdct_vs_vorbis` bench that use `f32` are limited to the `realfft` backend; the `minimum_phase` and `OverlapSaveConvolver` tests run in `f64` on both backends and in `f32` on `realfft`.
 - FFTW backend: plans and buffers are shared through `Rc` instead of `Arc`, since they hold raw pointers and were never `Send`. Destroying a plan takes the planner lock, because FFTW plan destruction is not thread-safe. Results are copied with slice copies instead of index loops.
 - README and crate docs: the `fftw` feature builds FFTW from bundled source rather than needing a system install, and supports `f64` only.

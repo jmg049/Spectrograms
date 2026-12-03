@@ -107,30 +107,5 @@ CQT Plans
 2D FFT Planner
 --------------
 
-For efficient batch processing of 2D FFT operations on images.
-
-.. autoclass:: spectrograms.Fft2dPlanner
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-   Create a planner once and reuse it for multiple images of the same size
-   to avoid repeated FFT plan computation overhead.
-
-   Example
-   ~~~~~~~
-
-   .. code-block:: python
-
-      import spectrograms as sg
-      import numpy as np
-
-      # Create planner
-      planner = sg.Fft2dPlanner()
-
-      # Process multiple images
-      images = [np.random.randn(256, 256) for _ in range(10)]
-      spectra = [planner.fft2d(img) for img in images]
-
-      # All methods reuse the cached plan
-      power_spectra = [planner.power_spectrum_2d(img) for img in images]
+``Fft2dPlanner`` reuses 2D FFT plans across images of the same size. It is
+documented in :doc:`fft2d`.

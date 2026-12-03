@@ -209,9 +209,6 @@ See :doc:`ml_integration` for complete ML integration guide.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Since computation releases the GIL, process multiple files in parallel:
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Since computation releases the GIL, process multiple files in parallel:
 
 .. code-block:: python
 
