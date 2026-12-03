@@ -2,6 +2,7 @@
 name = "spectrograms"
 version = "2.2.1"
 edition = "2024"
+rust-version = "1.95"
 authors = ["Jack Geraghty (jmg049) <jgeraghty049@gmail.com>"]
 description = "High-performance FFT-based computations for audio and image processing"
 repository = "https://github.com/jmg049/Spectrograms"

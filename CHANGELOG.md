@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `rust-version = "1.95"` is declared; the `non-empty-slice` dependency sets it. CI checks the build on exactly that toolchain and runs the other jobs on stable. The documentation workflow builds Sphinx with warnings as errors.
+
 ### Fixed
 
 - Sphinx docs build without warnings: each 2D FFT and image function and `Fft2dPlanner` is documented on one page only; the API page lists the real CQT functions; theme options that `sphinx_rtd_theme` does not have and the missing `_static` folder are removed; a duplicated line in the performance guide is gone. The CQT examples in the guides and the Python README call `compute_cqt_*_spectrogram`, since `compute_cqt` does not exist.

@@ -1,4 +1,4 @@
-# Formatting, Clippy, Rust tests, documentation and Python tests on every push to main
+# Formatting, the minimum supported Rust version, Clippy, Rust tests, documentation and Python tests on every push to main
 # and every pull request. Every warning fails its job. Jobs use the default realfft
 # backend except `fftw`; the Python job builds the package with the same features as
 # the wheel.
@@ -18,10 +18,33 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  RUST_TOOLCHAIN: "1.99.1"
+  RUST_TOOLCHAIN: stable
+  # Keep equal to `rust-version` in Cargo.toml.
+  MSRV_TOOLCHAIN: "1.95.0"
   TEST_FEATURES: serde,rayon
 
 jobs:
+  # Builds with exactly the toolchain declared as `rust-version`, for every feature set
+  # the other jobs use.
+  msrv:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$MSRV_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$MSRV_TOOLCHAIN"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: msrv
+      - name: Check the declared version matches
+        run: grep -q "^rust-version = \"${MSRV_TOOLCHAIN%.0}\"" Cargo.toml
+      - run: cargo check --lib
+      - run: cargo check --lib --features python,serde,rayon
+      - run: cargo check --lib --no-default-features --features fftw,serde,rayon
+
   fmt:
     runs-on: ubuntu-24.04
     steps:
