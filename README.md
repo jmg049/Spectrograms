@@ -111,6 +111,8 @@ pip install spectrograms
 </tr>
 </table>
 
+The minimum supported Rust version is 1.95, set by the `non-empty-slice` dependency.
+
 ---
 
 ## Quick Start
