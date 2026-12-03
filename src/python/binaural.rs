@@ -63,23 +63,9 @@ macro_rules! binaural_result_class {
         $hist:item
     ) => {
         /// Owned binaural result in the precision requested at compute time.
-        pub enum $enum {
+        enum $enum {
             F32($rust<f32>),
             F64($rust<f64>),
-        }
-
-        impl From<$rust<f32>> for $enum {
-            #[inline]
-            fn from(s: $rust<f32>) -> Self {
-                Self::F32(s)
-            }
-        }
-
-        impl From<$rust<f64>> for $enum {
-            #[inline]
-            fn from(s: $rust<f64>) -> Self {
-                Self::F64(s)
-            }
         }
 
         #[doc = concat!($py_name, " computation result.")]
@@ -94,16 +80,42 @@ macro_rules! binaural_result_class {
             inner: $enum,
         }
 
-        impl $py_struct {
-            /// Build the Python result from a computed Rust result, retaining the
-            /// native-precision data (no copy of metadata).
-            pub(crate) fn from_result<T>(_py: Python<'_>, result: $rust<T>) -> Self
-            where
-                $rust<T>: Into<$enum>,
-            {
+        #[doc = concat!("Moves a computed `", stringify!($rust), "<f32>` into the Python class without copying.")]
+        impl From<$rust<f32>> for $py_struct {
+            #[inline]
+            fn from(result: $rust<f32>) -> Self {
                 Self {
-                    inner: result.into(),
+                    inner: $enum::F32(result),
                 }
+            }
+        }
+
+        #[doc = concat!("Moves a computed `", stringify!($rust), "<f64>` into the Python class without copying.")]
+        impl From<$rust<f64>> for $py_struct {
+            #[inline]
+            fn from(result: $rust<f64>) -> Self {
+                Self {
+                    inner: $enum::F64(result),
+                }
+            }
+        }
+
+        impl $py_struct {
+            #[doc = concat!("Builds the Python `", $py_name, "` from a computed [`", stringify!($rust), "`].")]
+            ///
+            /// The result is moved, not copied, and keeps the precision
+            /// (`f32` or `f64`) it was computed in, which the Python `dtype`
+            /// property reports. This is the same as `Self::from(result)`.
+            /// Other binding crates use it to return this class from their own
+            /// functions; the class must be registered in the Python module
+            /// (see [`register_module`](crate::python::register_module)).
+            #[inline]
+            #[must_use]
+            pub fn from_result<T>(_py: Python<'_>, result: $rust<T>) -> Self
+            where
+                Self: From<$rust<T>>,
+            {
+                Self::from(result)
             }
 
             /// Move a fresh, dtype-correct copy of the data onto the Python heap.
@@ -551,20 +563,6 @@ impl PyITDSpectrogramParams {
     }
 }
 
-impl From<ITDSpectrogramParams> for PyITDSpectrogramParams {
-    #[inline]
-    fn from(inner: ITDSpectrogramParams) -> Self {
-        Self { inner }
-    }
-}
-
-impl From<PyITDSpectrogramParams> for ITDSpectrogramParams {
-    #[inline]
-    fn from(val: PyITDSpectrogramParams) -> Self {
-        val.inner
-    }
-}
-
 /// Compute the Interaural Time Difference (ITD) spectrogram for a stereo audio signal.
 ///
 /// Parameters
@@ -599,7 +597,7 @@ fn py_compute_itd_spectrogram(
         params: &PyITDSpectrogramParams,
     ) -> PyResult<PyItdSpectrogram>
     where
-        ItdSpectrogram<T>: Into<ItdInner>,
+        PyItdSpectrogram: From<ItdSpectrogram<T>>,
     {
         let mut plan = StftPlan::<T>::new(&params.inner.spectrogram_params).map_err(|e| {
             PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(format!(
@@ -753,7 +751,7 @@ fn py_compute_ipd_spectrogram(
         params: &PyIPDSpectrogramParams,
     ) -> PyResult<PyIpdSpectrogram>
     where
-        IpdSpectrogram<T>: Into<IpdInner>,
+        PyIpdSpectrogram: From<IpdSpectrogram<T>>,
     {
         let mut plan = StftPlan::<T>::new(&params.inner.spectrogram_params).map_err(|e| {
             PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(format!(
@@ -892,7 +890,7 @@ fn py_compute_ild_spectrogram(
         params: &PyILDSpectrogramParams,
     ) -> PyResult<PyIldSpectrogram>
     where
-        IldSpectrogram<T>: Into<IldInner>,
+        PyIldSpectrogram: From<IldSpectrogram<T>>,
     {
         let mut plan = StftPlan::<T>::new(&params.inner.spectrogram_params).map_err(|e| {
             PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(format!(
@@ -1031,7 +1029,7 @@ fn py_compute_ilr_spectrogram(
         params: &PyILRSpectrogramParams,
     ) -> PyResult<PyIlrSpectrogram>
     where
-        IlrSpectrogram<T>: Into<IlrInner>,
+        PyIlrSpectrogram: From<IlrSpectrogram<T>>,
     {
         let mut plan = StftPlan::<T>::new(&params.inner.spectrogram_params).map_err(|e| {
             PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(format!(
@@ -1180,6 +1178,47 @@ fn py_compute_ilr_spectrogram_diff(
         Dtype::F64 => run::<f64>(py, &reference, &test, params),
     }
 }
+
+/// Conversions between a Python parameter class and the Rust parameters it
+/// wraps, for binding crates that take or return these classes.
+macro_rules! binaural_params_conversions {
+    ($py:ident, $rust:ident) => {
+        impl $py {
+            #[doc = concat!("Returns the wrapped [`", stringify!($rust), "`].")]
+            #[inline]
+            #[must_use]
+            pub fn into_inner(self) -> $rust {
+                self.inner
+            }
+
+            #[doc = concat!("Borrows the wrapped [`", stringify!($rust), "`].")]
+            #[inline]
+            #[must_use]
+            pub const fn as_inner(&self) -> &$rust {
+                &self.inner
+            }
+        }
+
+        impl From<$rust> for $py {
+            #[inline]
+            fn from(inner: $rust) -> Self {
+                Self { inner }
+            }
+        }
+
+        impl From<$py> for $rust {
+            #[inline]
+            fn from(val: $py) -> Self {
+                val.inner
+            }
+        }
+    };
+}
+
+binaural_params_conversions!(PyITDSpectrogramParams, ITDSpectrogramParams);
+binaural_params_conversions!(PyIPDSpectrogramParams, IPDSpectrogramParams);
+binaural_params_conversions!(PyILDSpectrogramParams, ILDSpectrogramParams);
+binaural_params_conversions!(PyILRSpectrogramParams, ILRSpectrogramParams);
 
 pub fn register(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     // ITD

@@ -24,7 +24,8 @@ pub struct PyMfcc {
 impl PyMfcc {
     /// Build a `PyMfcc` from a computed Rust [`Mfcc`], moving its data onto the
     /// Python heap (no copy).
-    pub(crate) fn from_mfcc<T: PyScalar>(py: Python<'_>, mfcc: Mfcc<T>) -> Self {
+    #[must_use]
+    pub fn from_mfcc<T: PyScalar>(py: Python<'_>, mfcc: Mfcc<T>) -> Self {
         let n_bins = mfcc.data.nrows();
         let n_frames = mfcc.data.ncols();
         let params = *mfcc.params();

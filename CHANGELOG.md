@@ -7,6 +7,7 @@
 ### Added
 
 - `rust-version = "1.95"` is declared; the `non-empty-slice` dependency sets it. CI checks the build on exactly that toolchain and runs the other jobs on stable. The documentation workflow builds Sphinx with warnings as errors.
+- Rust (`python` feature): other binding crates can build and return this crate's Python classes. `spectrograms::python` exports the binaural result classes `PyItdSpectrogram`, `PyIpdSpectrogram`, `PyIldSpectrogram` and `PyIlrSpectrogram`, each built from its Rust result with `from_result` or `From`, and their parameter classes, which convert to and from the Rust parameters with `From`, `into_inner` and `as_inner`. `PySpectrogram` and `PyMdctParams` are exported too; `PySpectrogram::from_spectrogram`, `PyMfcc::from_mfcc` and `PyChromagram::from_chromagram` are public.
 
 ### Fixed
 
