@@ -1228,14 +1228,14 @@ impl PyChromaParams {
     /// `f_max` : float, default=4186.0
     ///     Maximum frequency in Hz (C8)
     /// norm : `ChromaNorm`, optional
-    ///     Normalization method: l1, l2, max, or None (default: l2)
+    ///     Normalization method: `ChromaNorm.none`, `l1`, `l2` or `max`. `None` means `l2`.
     #[new]
     #[pyo3(signature = (
         tuning: "float" = 440.0,
         f_min: "float" = 32.7,
         f_max: "float" = 4186.0,
         norm: "ChromaNorm" = None
-    ), text_signature = "(tuning: float = 440.0, f_min: float = 32.7, f_max: float = 4186.0, norm: ChromaNorm = ChromaNorm.None)")]
+    ), text_signature = "(tuning: float = 440.0, f_min: float = 32.7, f_max: float = 4186.0, norm: ChromaNorm | None = None)")]
     fn new(tuning: f64, f_min: f64, f_max: f64, norm: Option<PyChromaNorm>) -> PyResult<Self> {
         let norm = norm.unwrap_or_default();
         let inner = ChromaParams::new(tuning, f_min, f_max, norm.inner)?;
@@ -1365,6 +1365,7 @@ pub fn register(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyErbParams>()?;
     m.add_class::<PyLogHzParams>()?;
     m.add_class::<PyCqtParams>()?;
+    m.add_class::<PyChromaNorm>()?;
     m.add_class::<PyChromaParams>()?;
     m.add_class::<PyMfccParams>()?;
     Ok(())

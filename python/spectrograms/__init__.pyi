@@ -398,6 +398,21 @@ class CqtParams:
         """Total number of CQT bins."""
         ...
 
+class ChromaNorm:
+    """Chroma normalization strategy, applied to each frame."""
+
+    none: ChromaNorm
+    """No normalization."""
+
+    l1: ChromaNorm
+    """L1 normalization (each frame sums to 1)."""
+
+    l2: ChromaNorm
+    """L2 normalization (each frame has Euclidean norm 1)."""
+
+    max: ChromaNorm
+    """Max normalization (each frame's largest value is 1)."""
+
 class ChromaParams:
     """Chromagram (pitch class profile) parameters."""
 
@@ -406,14 +421,14 @@ class ChromaParams:
         tuning: float = 440.0,
         f_min: float = 32.7,
         f_max: float = 4186.0,
-        norm: Optional[str] = "l2",
+        norm: Optional[ChromaNorm] = None,
     ) -> None:
         """Create chromagram parameters.
 
         :param tuning: Reference tuning frequency in Hz (default: 440.0 for A4)
         :param f_min: Minimum frequency in Hz (default: 32.7, C1)
         :param f_max: Maximum frequency in Hz (default: 4186.0, C8)
-        :param norm: Normalization method: "l1", "l2", "max", or None (default: "l2")
+        :param norm: Normalization method (default: None, which means ``ChromaNorm.l2``)
         """
         ...
 

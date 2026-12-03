@@ -67,6 +67,7 @@ __all__ = [
     "MelParams",
     "ErbParams",
     "CqtParams",
+    "ChromaNorm",
     "ChromaParams",
     "MfccParams",
     "MdctParams",
