@@ -138,12 +138,12 @@ pub fn fft_deconvolve<T: Sample>(
 /// use std::num::NonZeroUsize;
 ///
 /// // A trivial 3-tap moving-average impulse response.
-/// let ir = [1.0f32 / 3.0; 3];
+/// let ir = [1.0_f64 / 3.0; 3];
 /// let block = NonZeroUsize::new(256).unwrap();
 /// let mut conv = OverlapSaveConvolver::new(&ir, block).unwrap();
 ///
-/// let input = vec![1.0f32; 256];
-/// let mut output = vec![0.0f32; 256];
+/// let input = vec![1.0_f64; 256];
+/// let mut output = vec![0.0_f64; 256];
 /// conv.process_block(&input, &mut output).unwrap();
 /// // Steady-state output of a normalized 3-tap average of all-ones is ~1.0.
 /// assert!((output[100] - 1.0).abs() < 1e-5);
@@ -339,29 +339,28 @@ mod tests {
         }
     }
 
-    #[test]
-    fn overlap_save_matches_direct_streaming() {
+    fn check_overlap_save_matches_direct_streaming<T: Sample>() {
         use crate::convolution::OverlapSaveConvolver;
         use std::num::NonZeroUsize;
 
         // A reasonably long, non-symmetric impulse response.
         let taps = 200;
-        let ir: Vec<f32> = (0..taps)
-            .map(|k| ((k as f32 * 0.13).sin()) * (-(k as f32) / 60.0).exp())
+        let ir: Vec<T> = (0..taps)
+            .map(|k| T::from_f64(((f64::from(k) * 0.13).sin()) * (-f64::from(k) / 60.0).exp()))
             .collect();
 
         // A streamed input signal.
         let total = 1024usize;
-        let x: Vec<f32> = (0..total)
-            .map(|n| 0.3f32.mul_add((n as f32 * 0.21).cos(), (n as f32 * 0.05).sin()))
+        let x: Vec<T> = (0..total)
+            .map(|n| T::from_f64(0.3f64.mul_add((n as f64 * 0.21).cos(), (n as f64 * 0.05).sin())))
             .collect();
 
         let block = 128usize;
         let mut conv = OverlapSaveConvolver::new(&ir, NonZeroUsize::new(block).unwrap()).unwrap();
 
         // Streamed output.
-        let mut got = vec![0.0f32; total];
-        let mut obuf = vec![0.0f32; block];
+        let mut got = vec![T::zero(); total];
+        let mut obuf = vec![T::zero(); block];
         let mut start = 0;
         while start + block <= total {
             conv.process_block(&x[start..start + block], &mut obuf)
@@ -372,17 +371,28 @@ mod tests {
 
         // Direct streaming convolution reference: y[n] = Σ_k ir[k] x[n-k].
         for n in 0..total {
-            let mut acc = 0.0f32;
+            let mut acc = T::zero();
             for (k, &h) in ir.iter().enumerate() {
                 if n >= k {
                     acc = h.mul_add(x[n - k], acc);
                 }
             }
             assert!(
-                (got[n] - acc).abs() < 1e-3,
-                "sample {n}: overlap-save {} vs direct {acc}",
+                (got[n] - acc).abs() < T::from_f64(1e-3),
+                "sample {n}: overlap-save {:?} vs direct {acc:?}",
                 got[n]
             );
         }
+    }
+
+    #[test]
+    fn overlap_save_matches_direct_streaming_f64() {
+        check_overlap_save_matches_direct_streaming::<f64>();
+    }
+
+    #[cfg(feature = "realfft")] // f32 needs the realfft backend
+    #[test]
+    fn overlap_save_matches_direct_streaming_f32() {
+        check_overlap_save_matches_direct_streaming::<f32>();
     }
 }

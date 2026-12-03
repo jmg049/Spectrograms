@@ -147,7 +147,9 @@
 //! The library requires exactly one FFT backend:
 //!
 //! - `realfft` (default): Pure-Rust FFT implementation, no system dependencies
-//! - `fftw`: Uses FFTW C library for fastest performance (requires system install)
+//! - `fftw`: Uses the FFTW C library. By default `fftw-sys` builds FFTW from its
+//!   bundled source, which needs a C compiler and `make` (on Windows it downloads a
+//!   prebuilt FFTW instead). Supports `f64` only.
 //!
 //! # Numeric Precision (`f32` / `f64`)
 //!
@@ -155,16 +157,20 @@
 //! sealed [`Sample`] trait (implemented for `f32` and `f64`). The scalar type
 //! **defaults to `f64`**, so existing code is unchanged; pass `f32` inputs (or
 //! annotate the type) to compute in single precision — useful for memory-bound
-//! workloads and ML pipelines that train in `f32`:
+//! workloads and ML pipelines that train in `f32`. `f32` needs the default
+//! `realfft` backend; the `fftw` backend implements `Sample` for `f64` only.
 //!
 //! ```
+//! # #[cfg(feature = "realfft")]
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use spectrograms::*;
 //! use non_empty_slice::NonEmptyVec;
-//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let sig = NonEmptyVec::new(vec![0.0_f32; 1024]).unwrap();
 //! // `T = f32` is inferred from the input type.
 //! let spec = stft(&sig, nzu!(256), nzu!(128), WindowType::Hanning, true)?;
 //! # Ok(()) }
+//! # #[cfg(not(feature = "realfft"))]
+//! # fn main() {}
 //! ```
 //!
 //! Coverage spans STFT, Mel/ERB/CQT, MFCC, chroma, MDCT, convolution,
