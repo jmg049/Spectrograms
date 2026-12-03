@@ -73,20 +73,24 @@ make html
 
 The documentation uses Sphinx autodoc to generate API reference from Python docstrings and type stubs. The type stubs in `python/spectrograms/__init__.pyi` provide the source for parameter and return type information.
 
+## Requirements
+
+The documentation needs Sphinx 8.1 or later and the packages in the `dev` dependency group of `pyproject.toml`, with the package itself built and installed:
+
+```bash
+uv sync --group dev
+uv run maturin develop --release
+```
+
 ## Extensions Used
 
 - `sphinx.ext.autodoc`: Automatic API documentation from docstrings
 - `sphinx.ext.autosummary`: Generate summary tables
 - `sphinx.ext.napoleon`: Support for Google/NumPy style docstrings
 - `sphinx.ext.viewcode`: Add links to highlighted source code
-
-## Optional: Copy Button
-
-To enable copy buttons on code blocks, install `sphinx-copybutton` and add it to `extensions` in `conf.py`:
-
-```bash
-pip install sphinx-copybutton
-```
+- `sphinx.ext.intersphinx`: Links to other projects' documentation
+- `sphinx_copybutton`: Copy buttons on code blocks
+- `myst_parser`: Markdown sources
 
 ## Deployment
 

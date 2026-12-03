@@ -150,6 +150,6 @@ Factors affecting speed:
 
 1. FFT size (larger = slower)
 2. Number of frames (signal length / hop size)
-3. FFT backend (FFTW is fastest)
+3. Whether the FFT size has only small prime factors (powers of two are fastest)
 
 For batch processing, use the :doc:`planner_guide` to reuse FFT plans.

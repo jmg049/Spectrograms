@@ -9,6 +9,7 @@
 - Python: `ChromaNorm` is exported, so `ChromaParams(norm=spectrograms.ChromaNorm.l1)` works. The `ChromaParams` signature and stub now show `norm: ChromaNorm | None = None`; `None` means `ChromaNorm.l2`.
 - Python: `__all__` lists every public name of the extension module (it was missing the log-Hz and CQT plans and functions, the 1D FFT functions, `MelNorm`, `compute_istft` and the DLPack constants) and no longer lists `ITDSpectrogramParams` twice.
 - Python type stub: constructors are declared as `__new__`; `WindowType.make_*` and `__dlpack_device__` are static methods; `Spectrogram.__getitem__` takes a positional-only `key`; `__array__` defaults to `dtype=None`; `MelParams.norm`, the `MelNorm.Slaney`/`L1`/`L2` aliases and the DLPack constants are declared; extension classes are marked `@final`.
+- Python docs: require Python 3.10 (as `pyproject.toml` does) and Sphinx 8.1; no longer claim the Python package uses FFTW (it uses `realfft`); take the release number from the installed package; load `sphinx.ext.napoleon`, which the NumPy-style docstrings need; correct the repository URL for source installs.
 
 ### Added
 

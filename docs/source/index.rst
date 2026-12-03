@@ -30,7 +30,7 @@ Features
 
 **Performance:**
 
-- **High performance**: Rust implementation with FFTW support
+- **High performance**: Rust implementation with reusable FFT plans
 - **Batch processing**: Reusable plans for efficient processing
 - **GIL release**: All functions release Python GIL for parallel processing
 - **Type-safe**: Full type stubs for IDE support
