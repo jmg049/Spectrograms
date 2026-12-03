@@ -21,6 +21,36 @@ pub struct PyMdctParams {
     pub(crate) inner: MdctParams,
 }
 
+impl PyMdctParams {
+    /// Returns the wrapped [`MdctParams`].
+    #[inline]
+    #[must_use]
+    pub fn into_inner(self) -> MdctParams {
+        self.inner
+    }
+
+    /// Borrows the wrapped [`MdctParams`].
+    #[inline]
+    #[must_use]
+    pub const fn as_inner(&self) -> &MdctParams {
+        &self.inner
+    }
+}
+
+impl From<MdctParams> for PyMdctParams {
+    #[inline]
+    fn from(inner: MdctParams) -> Self {
+        Self { inner }
+    }
+}
+
+impl From<PyMdctParams> for MdctParams {
+    #[inline]
+    fn from(val: PyMdctParams) -> Self {
+        val.inner
+    }
+}
+
 #[pymethods]
 impl PyMdctParams {
     /// Create MDCT parameters.

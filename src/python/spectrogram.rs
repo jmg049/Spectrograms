@@ -197,8 +197,11 @@ pub trait PyScalar: crate::Sample + numpy::Element {
     fn into_complex_array_data(py: Python<'_>, a: Array2<Complex<Self>>) -> PyComplexArrayData;
 
     /// Extract an `Array2<Complex<Self>>` from `data` if it holds the matching
-    /// variant, copying it off the Python heap. Returns `data` unchanged in
-    /// the `Err` case if the variant doesn't match `Self`.
+    /// variant, copying it off the Python heap.
+    ///
+    /// # Errors
+    ///
+    /// Returns `data` unchanged if its variant does not match `Self`.
     fn try_from_complex_array_data(
         py: Python<'_>,
         data: PyComplexArrayData,
@@ -256,7 +259,7 @@ impl PyScalar for f64 {
 /// Contains the spectrogram data as a `NumPy` array along with frequency and time axes and the parameters used to create it.
 ///
 /// The data is stored natively in the precision requested at compute time
-/// (`float32` or `float64`); inspect [`PySpectrogram::dtype`] to find out which.
+/// (`float32` or `float64`); the Python `dtype` property says which.
 #[pyclass(name = "Spectrogram", skip_from_py_object)]
 pub struct PySpectrogram {
     py_data: PyArrayData,
@@ -268,9 +271,11 @@ pub struct PySpectrogram {
 }
 
 impl PySpectrogram {
-    /// Create a PySpectrogram from computed Rust spectrogram.
-    /// Extracts metadata and transfers data ownership to Python (!).
-    pub(crate) fn from_spectrogram<FreqScale, AmpScale, T>(
+    /// Build a `PySpectrogram` from a computed Rust [`Spectrogram`], moving its
+    /// data onto the Python heap (no copy). The axes, parameters and dB range
+    /// are copied out first.
+    #[must_use]
+    pub fn from_spectrogram<FreqScale, AmpScale, T>(
         py: Python<'_>,
         spec: Spectrogram<FreqScale, AmpScale, T>,
     ) -> Self

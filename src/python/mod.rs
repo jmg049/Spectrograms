@@ -2,6 +2,16 @@
 //!
 //! This module provides PyO3-based Python bindings that expose the full
 //! functionality of the spectrograms library to Python users.
+//!
+//! Other binding crates can embed the module with [`register_module`] and
+//! use the classes exported here in their own functions. Parameter classes
+//! convert to and from the Rust parameters with `From`. Result classes are
+//! built from Rust results: binaural results with `from_result` or `From`
+//! (for example [`PyItdSpectrogram`] from an
+//! [`ItdSpectrogram`](crate::binaural::ItdSpectrogram)),
+//! [`PySpectrogram::from_spectrogram`], [`PyMfcc::from_mfcc`] and
+//! [`PyChromagram::from_chromagram`]. A class built this way is the same
+//! Python type as the one in the registered module.
 
 use pyo3::prelude::*;
 
@@ -20,9 +30,15 @@ mod spectrogram;
 use crate::{ChromaParams, Chromagram};
 use spectrogram::{PyArrayData, PyScalar, real_dlpack};
 
+pub use binaural::{
+    PyILDSpectrogramParams, PyILRSpectrogramParams, PyIPDSpectrogramParams, PyITDSpectrogramParams,
+    PyIldSpectrogram, PyIlrSpectrogram, PyIpdSpectrogram, PyItdSpectrogram,
+};
 pub use error::*;
+pub use mdct::PyMdctParams;
 pub use mfcc::PyMfcc;
 pub use params::*;
+pub use spectrogram::PySpectrogram;
 
 /// Chromagram (pitch class profile) result.
 ///
@@ -41,7 +57,8 @@ pub struct PyChromagram {
 impl PyChromagram {
     /// Build a `PyChromagram` from a computed Rust [`Chromagram`], moving its
     /// data onto the Python heap (no copy).
-    pub(crate) fn from_chromagram<T: PyScalar>(py: Python<'_>, chroma: Chromagram<T>) -> Self {
+    #[must_use]
+    pub fn from_chromagram<T: PyScalar>(py: Python<'_>, chroma: Chromagram<T>) -> Self {
         let n_bins = chroma.data.nrows();
         let n_frames = chroma.data.ncols();
         let params = *chroma.params();
