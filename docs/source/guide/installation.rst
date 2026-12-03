@@ -4,7 +4,7 @@ Installation
 Requirements
 ------------
 
-- Python 3.9 or higher
+- Python 3.10 or higher
 - NumPy 1.26 or higher
 
 Install from PyPI
@@ -66,9 +66,13 @@ The library can be installed with the optional dependencies (PyTorch and JAX so 
 Install from Source
 -------------------
 
+Building from source needs a Rust toolchain (`rustup <https://rustup.rs/>`_).
+
 .. code-block:: bash
 
-   git clone https://github.com/jmg/Spectrograms
-   cd spectrograms
+   git clone https://github.com/jmg049/Spectrograms
+   cd Spectrograms
    pip install .
+
+The Python package always uses the pure-Rust ``realfft`` FFT backend. The FFTW backend is available only to Rust users, through the crate's ``fftw`` feature.
 

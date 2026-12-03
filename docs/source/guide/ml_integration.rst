@@ -429,13 +429,13 @@ Device Support
 
 **Current limitations:**
 
-- Spectrograms are computed on **CPU only** (using FFTW)
+- Spectrograms are computed on **CPU only**
 - DLPack transfers to GPU happen **after** computation
 - GPU FFT computation is not yet supported
 
 This is typically fine because:
 
-- CPU spectrogram computation is very fast (Rust + FFTW)
+- CPU spectrogram computation in Rust is fast
 - GPU is used for model training/inference where it's most beneficial
 - Data transfer is a one-time cost per batch
 

@@ -5,6 +5,7 @@
 
 import os
 import sys
+from importlib import metadata
 
 # Add the python package to the path
 sys.path.insert(0, os.path.abspath("../../python"))
@@ -15,7 +16,10 @@ sys.path.insert(0, os.path.abspath("../../python"))
 project = "spectrograms"
 copyright = "2026, Jack Geraghty"
 author = "Jack Geraghty"
-release = "2.0.0"
+try:
+    release = metadata.version("spectrograms")
+except metadata.PackageNotFoundError:
+    release = "unknown"
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
@@ -25,11 +29,10 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx.ext.autodoc",
     "sphinx.ext.autosummary",
+    "sphinx.ext.napoleon",
     "sphinx_copybutton",
     "myst_parser",
 ]
-
-# Note: To enable copy button for code blocks, install and add 'sphinx_copybutton'
 
 # Autodoc settings
 autodoc_typehints = "description"

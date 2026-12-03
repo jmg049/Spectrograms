@@ -3259,7 +3259,7 @@ dev = [
     { name = "pytest", specifier = ">=8.4.2" },
     { name = "scikit-learn", specifier = ">=1.6.1" },
     { name = "seaborn", specifier = ">=0.13.2" },
-    { name = "sphinx", specifier = ">=4.0" },
+    { name = "sphinx", specifier = ">=8.1" },
     { name = "sphinx-copybutton", specifier = ">=0.5.2" },
     { name = "sphinx-rtd-theme", specifier = ">=3.1.0" },
     { name = "ziglang", specifier = ">=0.16.0" },
