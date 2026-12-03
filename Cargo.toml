@@ -143,3 +143,12 @@ required-features = ["realfft"]
 name = "f32_spectrogram"
 # f32 needs the realfft backend.
 required-features = ["realfft"]
+
+# Panicking shortcuts are for tests only; clippy.toml allows them there.
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"

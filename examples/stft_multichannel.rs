@@ -10,7 +10,7 @@ use std::f64::consts::PI;
 fn generate_stereo_signal(
     sample_rate: f64,
     duration_s: f64,
-) -> (NonEmptyVec<f64>, NonEmptyVec<f64>) {
+) -> Result<(NonEmptyVec<f64>, NonEmptyVec<f64>), Box<dyn std::error::Error>> {
     let n_samples = (sample_rate * duration_s) as usize;
 
     let left: Vec<f64> = (0..n_samples)
@@ -29,14 +29,12 @@ fn generate_stereo_signal(
         })
         .collect();
 
-    let left = NonEmptyVec::new(left).unwrap();
-    let right = NonEmptyVec::new(right).unwrap();
-    (left, right)
+    Ok((NonEmptyVec::new(left)?, NonEmptyVec::new(right)?))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sample_rate = 16000.0;
-    let (left_channel, right_channel) = generate_stereo_signal(sample_rate, 1.0);
+    let (left_channel, right_channel) = generate_stereo_signal(sample_rate, 1.0)?;
 
     let stft_params = StftParams::new(nzu!(512), nzu!(256), WindowType::Hanning, true)?;
     let params = SpectrogramParams::new(stft_params, sample_rate)?;

@@ -1775,7 +1775,8 @@ pub fn compute_ilr_spectrogram<T: Sample>(
 #[inline]
 pub(crate) fn median<T: Sample>(arr: &Array1<T>) -> T {
     let mut sorted: Vec<T> = arr.iter().filter(|x| x.is_finite()).copied().collect();
-    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    // Only finite values remain, so `partial_cmp` always returns `Some`.
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
     let len = sorted.len();
     if len == 0 {
         return T::nan();

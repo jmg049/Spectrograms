@@ -15,6 +15,10 @@
 //! For FFTW3 backend comparison also run:
 //!   cargo bench --bench mdct_vs_vorbis --no-default-features --features fftw
 
+#[macro_use]
+mod common;
+
+use common::BenchResult;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use non_empty_slice::NonEmptySlice;
 use spectrograms::*;
@@ -129,7 +133,7 @@ fn make_sine_window_f32(window_size: usize) -> Vec<f32> {
 
 // ── Benchmark: forward MDCT comparison ───────────────────────────────────────
 
-fn bench_mdct_forward(c: &mut Criterion) {
+fn bench_mdct_forward(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("mdct_forward_comparison");
 
     // Power-of-2 window sizes comparable to real codec usage:
@@ -140,9 +144,9 @@ fn bench_mdct_forward(c: &mut Criterion) {
     let configs: &[(usize, &str)] = &[(512, "512"), (1024, "1024"), (2048, "2048")];
 
     let signal_f64 = generate_signal_f64(44100.0, 1.0);
-    let signal_f64 = NonEmptySlice::new(signal_f64.as_slice()).unwrap();
+    let signal_f64 = NonEmptySlice::new(signal_f64.as_slice()).ok_or("signal is empty")?;
     let signal_f32 = generate_signal_f32(44100.0, 1.0);
-    let signal_f32 = NonEmptySlice::new(signal_f32.as_slice()).unwrap();
+    let signal_f32 = NonEmptySlice::new(signal_f32.as_slice()).ok_or("signal is empty")?;
     for &(window_size, label) in configs {
         let hop_size = window_size / 2;
         let n_coeff = window_size / 2;
@@ -151,13 +155,14 @@ fn bench_mdct_forward(c: &mut Criterion) {
         group.throughput(Throughput::Elements(signal_f64.len().get() as u64));
 
         // ── Our MDCT (f64, sine window, realfft or fftw backend) ────────────
-        let rust_params = MdctParams::sine_window(NonZeroUsize::new(window_size).unwrap()).unwrap();
+        let rust_params =
+            MdctParams::sine_window(NonZeroUsize::new(window_size).ok_or("window size is zero")?)?;
 
         group.bench_with_input(
             BenchmarkId::new("rust_f64", label),
             &(&signal_f64, &rust_params),
             |b, &(sig, par)| {
-                b.iter(|| black_box(mdct(black_box(sig), par).unwrap()));
+                b.iter(|| black_box(mdct(black_box(sig), par)));
             },
         );
 
@@ -166,7 +171,7 @@ fn bench_mdct_forward(c: &mut Criterion) {
             BenchmarkId::new("rust_f32", label),
             &(&signal_f32, &rust_params),
             |b, &(sig, par)| {
-                b.iter(|| black_box(mdct::<f32>(black_box(sig), par).unwrap()));
+                b.iter(|| black_box(mdct::<f32>(black_box(sig), par)));
             },
         );
 
@@ -200,20 +205,21 @@ fn bench_mdct_forward(c: &mut Criterion) {
     }
 
     group.finish();
+    Ok(())
 }
 
 // ── Benchmark: inverse MDCT comparison ────────────────────────────────────────
 
-fn bench_mdct_inverse(c: &mut Criterion) {
+fn bench_mdct_inverse(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("mdct_inverse_comparison");
 
     // Power-of-2 sizes only — see module-level note on libvorbis constraint.
     let configs: &[(usize, &str)] = &[(512, "512"), (1024, "1024"), (2048, "2048")];
 
     let signal_f64 = generate_signal_f64(44100.0, 1.0);
-    let signal_f64 = NonEmptySlice::new(signal_f64.as_slice()).unwrap();
+    let signal_f64 = NonEmptySlice::new(signal_f64.as_slice()).ok_or("signal is empty")?;
     let signal_f32 = generate_signal_f32(44100.0, 1.0);
-    let signal_f32 = NonEmptySlice::new(signal_f32.as_slice()).unwrap();
+    let signal_f32 = NonEmptySlice::new(signal_f32.as_slice()).ok_or("signal is empty")?;
 
     for &(window_size, label) in configs {
         let hop_size = window_size / 2;
@@ -223,15 +229,16 @@ fn bench_mdct_inverse(c: &mut Criterion) {
         group.throughput(Throughput::Elements(signal_f64.len().get() as u64));
 
         // ── Our IMDCT (f64) ─────────────────────────────────────────────────
-        let rust_params = MdctParams::sine_window(NonZeroUsize::new(window_size).unwrap()).unwrap();
-        let coeffs_f64 = mdct(signal_f64, &rust_params).unwrap();
-        let coeffs_f32_bench = mdct::<f32>(signal_f32, &rust_params).unwrap();
+        let rust_params =
+            MdctParams::sine_window(NonZeroUsize::new(window_size).ok_or("window size is zero")?)?;
+        let coeffs_f64 = mdct(signal_f64, &rust_params)?;
+        let coeffs_f32_bench = mdct::<f32>(signal_f32, &rust_params)?;
 
         group.bench_with_input(
             BenchmarkId::new("rust_f64", label),
             &(&coeffs_f64, &rust_params),
             |b, &(co, par)| {
-                b.iter(|| black_box(imdct(black_box(co), par, None).unwrap()));
+                b.iter(|| black_box(imdct(black_box(co), par, None)));
             },
         );
 
@@ -240,7 +247,7 @@ fn bench_mdct_inverse(c: &mut Criterion) {
             BenchmarkId::new("rust_f32", label),
             &(&coeffs_f32_bench, &rust_params),
             |b, &(co, par)| {
-                b.iter(|| black_box(imdct::<f32>(black_box(co), par, None).unwrap()));
+                b.iter(|| black_box(imdct::<f32>(black_box(co), par, None)));
             },
         );
 
@@ -278,7 +285,14 @@ fn bench_mdct_inverse(c: &mut Criterion) {
     }
 
     group.finish();
+    Ok(())
 }
 
-criterion_group!(benches, bench_mdct_forward, bench_mdct_inverse);
+fallible_benches!(bench_mdct_forward, bench_mdct_inverse,);
+
+criterion_group!(
+    benches,
+    fallible::bench_mdct_forward,
+    fallible::bench_mdct_inverse
+);
 criterion_main!(benches);

@@ -16,6 +16,7 @@
 //! # Examples
 //!
 //! ```rust
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use spectrograms::image_ops::{gaussian_kernel_2d, convolve_fft};
 //! use spectrograms::nzu;
 //! use ndarray::Array2;
@@ -24,8 +25,10 @@
 //! let image = Array2::<f64>::zeros((256, 256));
 //!
 //! // Apply Gaussian blur
-//! let kernel = gaussian_kernel_2d(nzu!(9), 2.0).unwrap();
-//! let blurred = convolve_fft(&image.view(), &kernel.view()).unwrap();
+//! let kernel = gaussian_kernel_2d(nzu!(9), 2.0)?;
+//! let blurred = convolve_fft(&image.view(), &kernel.view())?;
+//! # Ok(())
+//! # }
 //! ```
 
 use ndarray::{Array2, ArrayView2};
@@ -59,6 +62,7 @@ use crate::{SpectrogramError, SpectrogramResult};
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::image_ops::{gaussian_kernel_2d, convolve_fft};
 /// use spectrograms::nzu;
 /// use ndarray::Array2;
@@ -68,8 +72,10 @@ use crate::{SpectrogramError, SpectrogramResult};
 /// });
 ///
 /// // Gaussian blur with 5x5 kernel, sigma=1.0
-/// let kernel = gaussian_kernel_2d(nzu!(5), 1.0).unwrap();
-/// let blurred = convolve_fft(&image.view(), &kernel.view()).unwrap();
+/// let kernel = gaussian_kernel_2d(nzu!(5), 1.0)?;
+/// let blurred = convolve_fft(&image.view(), &kernel.view())?;
+/// # Ok(())
+/// # }
 /// ```
 ///
 /// # Performance
@@ -174,15 +180,18 @@ fn pad_kernel_for_fft<T: Sample>(
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::{nzu, image_ops::gaussian_kernel_2d};
 ///
 /// // 5x5 Gaussian with sigma=1.0
-/// let kernel = gaussian_kernel_2d::<f64>(nzu!(5), 1.0).unwrap();
+/// let kernel = gaussian_kernel_2d::<f64>(nzu!(5), 1.0)?;
 /// assert_eq!(kernel.shape(), &[5, 5]);
 ///
 /// // Kernel should be normalized
 /// let sum: f64 = kernel.iter().sum();
 /// assert!((sum - 1.0).abs() < 1e-10);
+/// # Ok(())
+/// # }
 /// ```
 #[inline]
 pub fn gaussian_kernel_2d<T: Sample>(
@@ -293,11 +302,14 @@ fn create_lowpass_mask<T: Sample>(
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::image_ops::lowpass_filter;
 /// use ndarray::Array2;
 ///
 /// let image = Array2::<f64>::from_elem((128, 128), 1.0);
-/// let smoothed = lowpass_filter(&image.view(), 0.3).unwrap();
+/// let smoothed = lowpass_filter(&image.view(), 0.3)?;
+/// # Ok(())
+/// # }
 /// ```
 #[inline]
 pub fn lowpass_filter<T: Sample>(
@@ -342,11 +354,14 @@ pub fn lowpass_filter<T: Sample>(
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::image_ops::highpass_filter;
 /// use ndarray::Array2;
 ///
 /// let image = Array2::<f64>::from_elem((128, 128), 1.0);
-/// let edges = highpass_filter(&image.view(), 0.1).unwrap();
+/// let edges = highpass_filter(&image.view(), 0.1)?;
+/// # Ok(())
+/// # }
 /// ```
 #[inline]
 pub fn highpass_filter<T: Sample>(
@@ -394,12 +409,15 @@ pub fn highpass_filter<T: Sample>(
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::image_ops::bandpass_filter;
 /// use ndarray::Array2;
 ///
 /// let image = Array2::<f64>::from_elem((128, 128), 1.0);
 /// // Keep only middle frequencies (0.2 to 0.6)
-/// let filtered = bandpass_filter(&image.view(), 0.2, 0.6).unwrap();
+/// let filtered = bandpass_filter(&image.view(), 0.2, 0.6)?;
+/// # Ok(())
+/// # }
 /// ```
 #[inline]
 pub fn bandpass_filter<T: Sample>(
@@ -453,11 +471,14 @@ pub fn bandpass_filter<T: Sample>(
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::image_ops::detect_edges_fft;
 /// use ndarray::Array2;
 ///
 /// let image = Array2::<f64>::from_elem((128, 128), 1.0);
-/// let edges = detect_edges_fft(&image.view()).unwrap();
+/// let edges = detect_edges_fft(&image.view())?;
+/// # Ok(())
+/// # }
 /// ```
 ///
 /// # Note
@@ -495,11 +516,14 @@ pub fn detect_edges_fft<T: Sample>(image: &ArrayView2<T>) -> SpectrogramResult<A
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::image_ops::sharpen_fft;
 /// use ndarray::Array2;
 ///
 /// let image = Array2::<f64>::from_elem((128, 128), 1.0);
-/// let sharpened = sharpen_fft(&image.view(), 1.0).unwrap();
+/// let sharpened = sharpen_fft(&image.view(), 1.0)?;
+/// # Ok(())
+/// # }
 /// ```
 #[inline]
 pub fn sharpen_fft<T: Sample>(image: &ArrayView2<T>, amount: f64) -> SpectrogramResult<Array2<T>> {

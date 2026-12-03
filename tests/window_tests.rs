@@ -1,4 +1,13 @@
-use spectrograms::{StftParams, WindowType, make_window, nzu};
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
+use spectrograms::{
+    StftParams, WindowType, blackman_window, gaussian_window, hamming_window, hanning_window,
+    kaiser_window, nzu, rectangular_window, try_make_window,
+};
 use std::str::FromStr;
 
 #[test]
@@ -165,7 +174,7 @@ fn test_custom_window_infinity_error() {
 fn test_custom_window_in_make_window() {
     let coeffs = vec![0.1, 0.5, 1.0, 0.5, 0.1];
     let window = WindowType::custom(coeffs.clone()).unwrap();
-    let result = make_window::<f64>(window, nzu!(5));
+    let result = try_make_window::<f64>(window, nzu!(5)).unwrap();
 
     assert_eq!(result.len().get(), 5);
     for (i, &val) in result.iter().enumerate() {
@@ -174,12 +183,11 @@ fn test_custom_window_in_make_window() {
 }
 
 #[test]
-#[should_panic(expected = "Custom window size mismatch")]
-fn test_custom_window_size_mismatch_panic() {
+fn test_custom_window_size_mismatch_error() {
     let coeffs = vec![0.1, 0.5, 1.0, 0.5, 0.1];
     let window = WindowType::custom(coeffs).unwrap();
-    // Try to use 5-element window with n_fft=10
-    let _ = make_window::<f64>(window, nzu!(10));
+    let err = try_make_window::<f64>(window, nzu!(10)).unwrap_err();
+    assert!(err.to_string().contains("Custom window size mismatch"));
 }
 
 #[test]
@@ -444,5 +452,22 @@ fn test_custom_window_serde() {
             assert_eq!(**coefficients, coeffs);
         }
         _ => panic!("Expected Custom window"),
+    }
+}
+
+#[test]
+fn window_helpers_match_try_make_window() {
+    let n = nzu!(33);
+    let pairs = [
+        (hanning_window(n), WindowType::Hanning),
+        (hamming_window(n), WindowType::Hamming),
+        (blackman_window(n), WindowType::Blackman),
+        (rectangular_window(n), WindowType::Rectangular),
+        (kaiser_window(n, 8.0), WindowType::Kaiser { beta: 8.0 }),
+        (gaussian_window(n, 5.0), WindowType::Gaussian { std: 5.0 }),
+    ];
+    for (helper, window) in pairs {
+        let expected = try_make_window::<f64>(window.clone(), n).unwrap();
+        assert_eq!(helper.as_slice(), expected.as_slice(), "{window}");
     }
 }

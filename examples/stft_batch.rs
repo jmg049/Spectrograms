@@ -6,15 +6,18 @@ use non_empty_slice::NonEmptyVec;
 use spectrograms::*;
 use std::time::Instant;
 
-fn generate_test_signals(n: usize, len: usize) -> NonEmptyVec<NonEmptyVec<f64>> {
+fn generate_test_signals(
+    n: usize,
+    len: usize,
+) -> Result<NonEmptyVec<NonEmptyVec<f64>>, Box<dyn std::error::Error>> {
     let v = (0..n)
-        .map(|_| NonEmptyVec::new(vec![0.5; len]).unwrap())
-        .collect();
-    NonEmptyVec::new(v).unwrap()
+        .map(|_| NonEmptyVec::new(vec![0.5; len]))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(NonEmptyVec::new(v)?)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let signals = generate_test_signals(100, 16000);
+    let signals = generate_test_signals(100, 16000)?;
 
     let stft_params = StftParams::new(nzu!(512), nzu!(256), WindowType::Hanning, true)?;
     let params = SpectrogramParams::new(stft_params, 16000.0)?;

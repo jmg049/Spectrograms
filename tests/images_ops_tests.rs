@@ -1,4 +1,10 @@
 //! Comprehensive image operations tests covering convolution, filtering, and edge detection
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
 
 use std::num::NonZeroUsize;
 

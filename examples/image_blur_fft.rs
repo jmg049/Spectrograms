@@ -49,7 +49,9 @@ fn main() -> SpectrogramResult<()> {
         );
 
         // Create Gaussian kernel
-        let kernel_size = NonZeroUsize::new(kernel_size).unwrap();
+        let kernel_size = NonZeroUsize::new(kernel_size).ok_or_else(|| {
+            spectrograms::SpectrogramError::invalid_input("kernel size must be non-zero")
+        })?;
         let kernel = gaussian_kernel_2d::<f64>(kernel_size, sigma)?;
 
         // Verify kernel is normalized

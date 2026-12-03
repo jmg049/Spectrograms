@@ -31,7 +31,7 @@ fn run_example() -> Result<(), Box<dyn std::error::Error>> {
             (2.0 * std::f64::consts::PI * 440.0 * t).sin()
         })
         .collect();
-    let signal = NonEmptyVec::new(signal).unwrap();
+    let signal = NonEmptyVec::new(signal)?;
     println!("Generated {} samples at {} Hz", n_samples, sample_rate);
     println!();
 

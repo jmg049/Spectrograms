@@ -6,12 +6,18 @@
 //!
 //! f32 needs the realfft backend, so these tests do not build under `fftw`.
 #![cfg(feature = "realfft")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
 
 use ndarray::Array2;
 use non_empty_slice::NonEmptyVec;
 use spectrograms::{
-    WindowType, fft, fft_convolve, fft2d, istft, make_window, minimum_phase, power_spectrum, rfft,
-    stft,
+    WindowType, fft, fft_convolve, fft2d, istft, minimum_phase, power_spectrum, rfft, stft,
+    try_make_window,
 };
 
 fn nz(n: usize) -> std::num::NonZeroUsize {
@@ -20,7 +26,7 @@ fn nz(n: usize) -> std::num::NonZeroUsize {
 
 #[test]
 fn f32_window_is_finite() {
-    let w = make_window::<f32>(WindowType::Hanning, nz(1024));
+    let w = try_make_window::<f32>(WindowType::Hanning, nz(1024)).unwrap();
     assert_eq!(w.len().get(), 1024);
     assert!(w.as_slice().iter().all(|x: &f32| x.is_finite()));
     let sum: f32 = w.as_slice().iter().copied().sum();

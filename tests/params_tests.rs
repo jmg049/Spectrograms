@@ -1,3 +1,9 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
 use spectrograms::{LogParams, MelParams, SpectrogramParams, StftParams, WindowType, nzu};
 
 #[test]

@@ -22,7 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (2.0 * PI * 440.0 * t).sin() + 0.5 * (2.0 * PI * 880.0 * t).sin()
         })
         .collect();
-    let samples = NonEmptyVec::new(samples).unwrap();
+    let samples = NonEmptyVec::new(samples)?;
     println!("Generated {} samples with two frequencies", samples.len());
 
     // Set up STFT parameters

@@ -31,8 +31,8 @@ fn bench_oneshot_fft2d(c: &mut Criterion) {
         // One-shot: creates plan every time
         group.bench_with_input(BenchmarkId::new("oneshot", label), &data, |b, data| {
             b.iter(|| {
-                let result = fft2d(black_box(&data.view())).unwrap();
-                black_box(result);
+                let result = fft2d(black_box(&data.view()));
+                let _ = black_box(result);
             });
         });
 
@@ -40,8 +40,8 @@ fn bench_oneshot_fft2d(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("planner", label), &data, |b, data| {
             let mut planner = Fft2dPlanner::new();
             b.iter(|| {
-                let result = planner.fft2d(black_box(&data.view())).unwrap();
-                black_box(result);
+                let result = planner.fft2d(black_box(&data.view()));
+                let _ = black_box(result);
             });
         });
     }
@@ -69,8 +69,8 @@ fn bench_oneshot_power_spectrum(c: &mut Criterion) {
         // One-shot
         group.bench_with_input(BenchmarkId::new("oneshot", label), &data, |b, data| {
             b.iter(|| {
-                let result = power_spectrum_2d(black_box(&data.view())).unwrap();
-                black_box(result);
+                let result = power_spectrum_2d(black_box(&data.view()));
+                let _ = black_box(result);
             });
         });
 
@@ -78,8 +78,8 @@ fn bench_oneshot_power_spectrum(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("planner", label), &data, |b, data| {
             let mut planner = Fft2dPlanner::new();
             b.iter(|| {
-                let result = planner.power_spectrum_2d(black_box(&data.view())).unwrap();
-                black_box(result);
+                let result = planner.power_spectrum_2d(black_box(&data.view()));
+                let _ = black_box(result);
             });
         });
     }
@@ -110,8 +110,8 @@ fn bench_batch_processing(c: &mut Criterion) {
     group.bench_function("oneshot_10_images", |b| {
         b.iter(|| {
             for img in &images {
-                let result = fft2d(black_box(&img.view())).unwrap();
-                black_box(result);
+                let result = fft2d(black_box(&img.view()));
+                let _ = black_box(result);
             }
         });
     });
@@ -121,8 +121,8 @@ fn bench_batch_processing(c: &mut Criterion) {
         b.iter(|| {
             let mut planner = Fft2dPlanner::new();
             for img in &images {
-                let result = planner.fft2d(black_box(&img.view())).unwrap();
-                black_box(result);
+                let result = planner.fft2d(black_box(&img.view()));
+                let _ = black_box(result);
             }
         });
     });
@@ -151,8 +151,8 @@ fn bench_batch_mixed_sizes(c: &mut Criterion) {
     group.bench_function("oneshot_mixed", |b| {
         b.iter(|| {
             for img in &images {
-                let result = fft2d(black_box(&img.view())).unwrap();
-                black_box(result);
+                let result = fft2d(black_box(&img.view()));
+                let _ = black_box(result);
             }
         });
     });
@@ -162,8 +162,8 @@ fn bench_batch_mixed_sizes(c: &mut Criterion) {
         b.iter(|| {
             let mut planner = Fft2dPlanner::new();
             for img in &images {
-                let result = planner.fft2d(black_box(&img.view())).unwrap();
-                black_box(result);
+                let result = planner.fft2d(black_box(&img.view()));
+                let _ = black_box(result);
             }
         });
     });
@@ -191,9 +191,9 @@ fn bench_roundtrip_planner(c: &mut Criterion) {
         // One-shot roundtrip
         group.bench_with_input(BenchmarkId::new("oneshot", label), &data, |b, data| {
             b.iter(|| {
-                let spectrum = fft2d(black_box(&data.view())).unwrap();
-                let reconstructed = ifft2d(&spectrum, ncols).unwrap();
-                black_box(reconstructed);
+                let reconstructed =
+                    fft2d(black_box(&data.view())).and_then(|spectrum| ifft2d(&spectrum, ncols));
+                let _ = black_box(reconstructed);
             });
         });
 
@@ -201,9 +201,10 @@ fn bench_roundtrip_planner(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("planner", label), &data, |b, data| {
             let mut planner = Fft2dPlanner::new();
             b.iter(|| {
-                let spectrum = planner.fft2d(black_box(&data.view())).unwrap();
-                let reconstructed = planner.ifft2d(&spectrum.view(), ncols).unwrap();
-                black_box(reconstructed);
+                let reconstructed = planner
+                    .fft2d(black_box(&data.view()))
+                    .and_then(|spectrum| planner.ifft2d(&spectrum.view(), ncols));
+                let _ = black_box(reconstructed);
             });
         });
     }
@@ -235,9 +236,9 @@ fn bench_video_frames(c: &mut Criterion) {
     group.bench_function("oneshot_30_frames", |b| {
         b.iter(|| {
             for frame in &frames {
-                let spectrum = fft2d(black_box(&frame.view())).unwrap();
-                let power = spectrum.mapv(|c| c.norm_sqr());
-                black_box(power);
+                let power =
+                    fft2d(black_box(&frame.view())).map(|spectrum| spectrum.mapv(|c| c.norm_sqr()));
+                let _ = black_box(power);
             }
         });
     });
@@ -247,8 +248,8 @@ fn bench_video_frames(c: &mut Criterion) {
         b.iter(|| {
             let mut planner = Fft2dPlanner::new();
             for frame in &frames {
-                let power = planner.power_spectrum_2d(black_box(&frame.view())).unwrap();
-                black_box(power);
+                let power = planner.power_spectrum_2d(black_box(&frame.view()));
+                let _ = black_box(power);
             }
         });
     });
@@ -275,8 +276,8 @@ fn bench_plan_creation_overhead(c: &mut Criterion) {
             &data,
             |b, data| {
                 b.iter(|| {
-                    let result = fft2d(black_box(&data.view())).unwrap();
-                    black_box(result);
+                    let result = fft2d(black_box(&data.view()));
+                    let _ = black_box(result);
                 });
             },
         );
@@ -288,11 +289,11 @@ fn bench_plan_creation_overhead(c: &mut Criterion) {
             |b, data| {
                 let mut planner = Fft2dPlanner::new();
                 // Warm up: create plan
-                let _ = planner.fft2d(&data.view()).unwrap();
+                let _ = planner.fft2d(&data.view());
 
                 b.iter(|| {
-                    let result = planner.fft2d(black_box(&data.view())).unwrap();
-                    black_box(result);
+                    let result = planner.fft2d(black_box(&data.view()));
+                    let _ = black_box(result);
                 });
             },
         );

@@ -37,7 +37,7 @@ use std::num::NonZeroUsize;
 use ndarray::Array2;
 use num_complex::Complex;
 
-use crate::{C2cPlan, Sample, SpectrogramError, SpectrogramResult, WindowType, make_window};
+use crate::{C2cPlan, Sample, SpectrogramError, SpectrogramResult, WindowType, try_make_window};
 
 /// Parameters for MDCT computation.
 ///
@@ -164,11 +164,11 @@ struct MdctFwdPlan<T: Sample> {
 }
 
 impl<T: Sample> MdctFwdPlan<T> {
-    fn new(params: &MdctParams, c2c: T::C2cPlan) -> Self {
+    fn new(params: &MdctParams, c2c: T::C2cPlan) -> SpectrogramResult<Self> {
         let two_n = params.window_size.get();
         let n = two_n / 2;
 
-        let window = make_window::<T>(params.window.clone(), params.window_size);
+        let window = try_make_window::<T>(params.window.clone(), params.window_size)?;
 
         let analysis_re: Vec<T> = (0..two_n)
             .map(|m| window[m] * T::from_f64((PI * m as f64 / two_n as f64).cos()))
@@ -184,7 +184,7 @@ impl<T: Sample> MdctFwdPlan<T> {
             })
             .unzip();
 
-        Self {
+        Ok(Self {
             analysis_re,
             analysis_im,
             mdct_post_re,
@@ -192,7 +192,7 @@ impl<T: Sample> MdctFwdPlan<T> {
             c2c,
             fwd_z: vec![Complex::new(T::from_f64(0.0), T::from_f64(0.0)); n],
             n,
-        }
+        })
     }
 
     /// Compute MDCT of one 2N-sample frame via one C2c(N) FFT (packing trick).
@@ -275,11 +275,11 @@ struct MdctInvPlan<T: Sample> {
 }
 
 impl<T: Sample> MdctInvPlan<T> {
-    fn new(params: &MdctParams, c2c: T::C2cPlan) -> Self {
+    fn new(params: &MdctParams, c2c: T::C2cPlan) -> SpectrogramResult<Self> {
         let two_n = params.window_size.get();
         let n = two_n / 2;
 
-        let window = make_window::<T>(params.window.clone(), params.window_size);
+        let window = try_make_window::<T>(params.window.clone(), params.window_size)?;
         let window_samples: Vec<T> = window.iter().copied().collect();
 
         // pre_z[k] = exp(−jπk(N+1)/2N)
@@ -312,7 +312,7 @@ impl<T: Sample> MdctInvPlan<T> {
             })
             .unzip();
 
-        Self {
+        Ok(Self {
             window_samples,
             imdct_post_re,
             imdct_post_im,
@@ -322,7 +322,7 @@ impl<T: Sample> MdctInvPlan<T> {
             z: vec![Complex::new(T::from_f64(0.0), T::from_f64(0.0)); n],
             zprime: vec![Complex::new(T::from_f64(0.0), T::from_f64(0.0)); n],
             n,
-        }
+        })
     }
 
     fn imdct_frame(&mut self, coeffs: &[T], out: &mut [T]) -> SpectrogramResult<()> {
@@ -404,7 +404,7 @@ pub fn mdct<T: Sample>(
     let n_frames = (samples.len() - two_n) / hop + 1;
 
     let c2c = T::plan_c2c(n)?;
-    let mut plan = MdctFwdPlan::<T>::new(params, c2c);
+    let mut plan = MdctFwdPlan::<T>::new(params, c2c)?;
     let mut output = Array2::<T>::zeros((n, n_frames));
     let mut coef_buf = vec![T::from_f64(0.0); n];
 
@@ -462,7 +462,7 @@ pub fn imdct<T: Sample>(
     }
 
     let c2c = T::plan_c2c(n)?;
-    let mut plan = MdctInvPlan::<T>::new(params, c2c);
+    let mut plan = MdctInvPlan::<T>::new(params, c2c)?;
 
     let out_len = hop * n_frames + two_n - hop;
     let mut output = vec![T::from_f64(0.0); out_len];

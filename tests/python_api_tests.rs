@@ -1,6 +1,12 @@
 //! Checks that other binding crates can build this crate's Python classes from
 //! Rust through the public `spectrograms::python` path.
 #![cfg(feature = "python")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
 
 use non_empty_slice::NonEmptySlice;
 use pyo3::prelude::*;

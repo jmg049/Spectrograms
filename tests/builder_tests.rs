@@ -1,4 +1,10 @@
-use spectrograms::{MelParams, SpectrogramParams, StftParams, WindowType, nzu};
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
+use spectrograms::{LogHzParams, MelParams, SpectrogramParams, StftParams, WindowType, nzu};
 
 #[test]
 fn test_stft_builder() {
@@ -87,7 +93,7 @@ fn test_spectrogram_params_music_default() {
 
 #[test]
 fn test_mel_params_standard() {
-    let mel = MelParams::standard(16000.0);
+    let mel = MelParams::try_standard(16000.0).unwrap();
 
     assert_eq!(mel.n_mels(), nzu!(128));
     assert_eq!(mel.f_min(), 0.0);
@@ -101,4 +107,22 @@ fn test_mel_params_speech_standard() {
     assert_eq!(mel.n_mels(), nzu!(40));
     assert_eq!(mel.f_min(), 0.0);
     assert_eq!(mel.f_max(), 8000.0);
+}
+
+#[test]
+fn mel_params_try_standard_rejects_bad_sample_rates() {
+    for sr in [0.0, -16000.0, f64::NAN, f64::INFINITY] {
+        assert!(MelParams::try_standard(sr).is_err(), "sample rate {sr}");
+    }
+}
+
+#[test]
+fn loghz_params_try_standard_rejects_bad_sample_rates() {
+    for sr in [0.0, 40.0, -16000.0, f64::NAN, f64::INFINITY] {
+        assert!(LogHzParams::try_standard(sr).is_err(), "sample rate {sr}");
+    }
+    assert_eq!(
+        LogHzParams::try_standard(16000.0).unwrap(),
+        LogHzParams::standard(16000.0)
+    );
 }

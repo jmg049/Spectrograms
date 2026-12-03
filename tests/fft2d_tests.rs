@@ -1,4 +1,10 @@
 //! Comprehensive 2D FFT tests covering edge cases, numerical accuracy, and backend behavior
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
 
 use ndarray::Array2;
 use num_complex::Complex;

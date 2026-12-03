@@ -39,7 +39,8 @@ fn main() -> SpectrogramResult<()> {
             am * (2.0 * PI * carrier_freq * t).sin()
         })
         .collect();
-    let samples = NonEmptySlice::new(&samples).unwrap();
+    let samples = NonEmptySlice::new(&samples)
+        .ok_or_else(|| SpectrogramError::invalid_input("signal is empty"))?;
     // Compute mel spectrogram
     println!("Computing mel spectrogram...");
     let stft = StftParams::new(nzu!(512), nzu!(128), WindowType::Hanning, true)?;

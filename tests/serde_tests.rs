@@ -1,4 +1,10 @@
 #![cfg(feature = "serde")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
 
 use ndarray::Array2;
 use non_empty_slice::{NonEmptyVec, non_empty_vec};

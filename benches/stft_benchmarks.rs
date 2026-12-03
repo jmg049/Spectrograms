@@ -2,13 +2,17 @@
 //!
 //! Run with: cargo bench --bench stft_benchmarks --no-default-features --features realfft
 
+#[macro_use]
+mod common;
+
+use common::BenchResult;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use non_empty_slice::NonEmptyVec;
 use spectrograms::*;
 use std::hint::black_box;
 
 /// Benchmark STFT at various FFT sizes
-fn bench_stft_sizes(c: &mut Criterion) {
+fn bench_stft_sizes(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("stft_sizes");
 
     let sample_rate = 16000.0;
@@ -20,8 +24,7 @@ fn bench_stft_sizes(c: &mut Criterion) {
         (0..n_samples)
             .map(|i| (i as f64 * 2.0 * std::f64::consts::PI * 440.0 / sample_rate).sin())
             .collect(),
-    )
-    .unwrap();
+    )?;
 
     let configs = vec![
         (nzu!(256), nzu!(128), "256_hop128"),
@@ -38,26 +41,26 @@ fn bench_stft_sizes(c: &mut Criterion) {
             &(&signal, n_fft, hop_size),
             |b, &(sig, nfft, hop)| {
                 b.iter(|| {
-                    let result =
-                        stft(black_box(sig), nfft, hop, WindowType::Hanning, true).unwrap();
-                    black_box(result);
+                    let result = stft(black_box(sig), nfft, hop, WindowType::Hanning, true);
+                    let _ = black_box(result);
                 });
             },
         );
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark STFT with different hop sizes (overlap)
-fn bench_stft_hop_sizes(c: &mut Criterion) {
+fn bench_stft_hop_sizes(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("stft_hop_sizes");
 
     let sample_rate = 16000.0;
     let duration = 1.0;
     let n_samples = (sample_rate * duration) as usize;
     let signal: NonEmptyVec<f64> =
-        NonEmptyVec::new((0..n_samples).map(|i| (i as f64 * 0.01).sin()).collect()).unwrap();
+        NonEmptyVec::new((0..n_samples).map(|i| (i as f64 * 0.01).sin()).collect())?;
 
     let n_fft = nzu!(512);
 
@@ -78,26 +81,26 @@ fn bench_stft_hop_sizes(c: &mut Criterion) {
             &(&signal, n_fft, hop_size),
             |b, &(sig, nfft, hop)| {
                 b.iter(|| {
-                    let result =
-                        stft(black_box(sig), nfft, hop, WindowType::Hanning, true).unwrap();
-                    black_box(result);
+                    let result = stft(black_box(sig), nfft, hop, WindowType::Hanning, true);
+                    let _ = black_box(result);
                 });
             },
         );
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark STFT with different window functions
-fn bench_stft_windows(c: &mut Criterion) {
+fn bench_stft_windows(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("stft_window_functions");
 
     let sample_rate = 16000.0;
     let duration = 1.0;
     let n_samples = (sample_rate * duration) as usize;
     let signal: NonEmptyVec<f64> =
-        NonEmptyVec::new((0..n_samples).map(|i| (i as f64 * 0.01).sin()).collect()).unwrap();
+        NonEmptyVec::new((0..n_samples).map(|i| (i as f64 * 0.01).sin()).collect())?;
 
     let windows = vec![
         (WindowType::Hanning, "Hanning"),
@@ -115,19 +118,19 @@ fn bench_stft_windows(c: &mut Criterion) {
             &(&signal, window),
             |b, &(sig, ref win)| {
                 b.iter(|| {
-                    let result =
-                        stft(black_box(sig), nzu!(512), nzu!(256), win.clone(), true).unwrap();
-                    black_box(result);
+                    let result = stft(black_box(sig), nzu!(512), nzu!(256), win.clone(), true);
+                    let _ = black_box(result);
                 });
             },
         );
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark ISTFT (inverse STFT)
-fn bench_istft(c: &mut Criterion) {
+fn bench_istft(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("istft_sizes");
 
     let sample_rate = 16000.0;
@@ -137,8 +140,7 @@ fn bench_istft(c: &mut Criterion) {
         (0..n_samples)
             .map(|i| (i as f64 * 2.0 * std::f64::consts::PI * 440.0 / sample_rate).sin())
             .collect(),
-    )
-    .unwrap();
+    )?;
 
     let configs = vec![
         (nzu!(512), nzu!(256), "512_hop256"),
@@ -148,7 +150,7 @@ fn bench_istft(c: &mut Criterion) {
 
     for (n_fft, hop_size, label) in configs {
         // Compute STFT first
-        let spectrum = stft(&signal, n_fft, hop_size, WindowType::Hanning, true).unwrap();
+        let spectrum = stft(&signal, n_fft, hop_size, WindowType::Hanning, true)?;
 
         group.throughput(Throughput::Elements(n_samples as u64));
 
@@ -157,19 +159,19 @@ fn bench_istft(c: &mut Criterion) {
             &(&spectrum, n_fft, hop_size),
             |b, &(spec, nfft, hop)| {
                 b.iter(|| {
-                    let result =
-                        istft(black_box(spec), nfft, hop, WindowType::Hanning, true).unwrap();
-                    black_box(result);
+                    let result = istft(black_box(spec), nfft, hop, WindowType::Hanning, true);
+                    let _ = black_box(result);
                 });
             },
         );
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark STFT roundtrip (STFT -> ISTFT)
-fn bench_stft_roundtrip(c: &mut Criterion) {
+fn bench_stft_roundtrip(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("stft_roundtrip");
 
     let sample_rate = 16000.0;
@@ -179,8 +181,7 @@ fn bench_stft_roundtrip(c: &mut Criterion) {
         (0..n_samples)
             .map(|i| (i as f64 * 2.0 * std::f64::consts::PI * 440.0 / sample_rate).sin())
             .collect(),
-    )
-    .unwrap();
+    )?;
 
     let configs = vec![
         (nzu!(512), nzu!(256), "512_hop256"),
@@ -196,21 +197,22 @@ fn bench_stft_roundtrip(c: &mut Criterion) {
             &(&signal, n_fft, hop_size),
             |b, &(sig, nfft, hop)| {
                 b.iter(|| {
-                    let spectrum =
-                        stft(black_box(sig), nfft, hop, WindowType::Hanning, true).unwrap();
-                    let reconstructed =
-                        istft(&spectrum, nfft, hop, WindowType::Hanning, true).unwrap();
-                    black_box(reconstructed);
+                    let reconstructed = stft(black_box(sig), nfft, hop, WindowType::Hanning, true)
+                        .and_then(|spectrum| {
+                            istft(&spectrum, nfft, hop, WindowType::Hanning, true)
+                        });
+                    let _ = black_box(reconstructed);
                 });
             },
         );
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark STFT with different signal lengths
-fn bench_stft_signal_lengths(c: &mut Criterion) {
+fn bench_stft_signal_lengths(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("stft_signal_lengths");
 
     let sample_rate = 16000.0;
@@ -230,8 +232,7 @@ fn bench_stft_signal_lengths(c: &mut Criterion) {
             (0..n_samples)
                 .map(|i| (i as f64 * 2.0 * std::f64::consts::PI * 440.0 / sample_rate).sin())
                 .collect(),
-        )
-        .unwrap();
+        )?;
 
         group.throughput(Throughput::Elements(n_samples as u64));
 
@@ -243,18 +244,18 @@ fn bench_stft_signal_lengths(c: &mut Criterion) {
                     nzu!(256),
                     WindowType::Hanning,
                     true,
-                )
-                .unwrap();
-                black_box(result);
+                );
+                let _ = black_box(result);
             });
         });
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark typical speech vs music STFT configurations
-fn bench_stft_use_cases(c: &mut Criterion) {
+fn bench_stft_use_cases(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("stft_use_cases");
 
     // Speech: 16kHz, 512 FFT (32ms), 50% overlap
@@ -262,8 +263,7 @@ fn bench_stft_use_cases(c: &mut Criterion) {
         (0..16000)
             .map(|i| (i as f64 * 2.0 * std::f64::consts::PI * 440.0 / 16000.0).sin())
             .collect(),
-    )
-    .unwrap();
+    )?;
 
     group.throughput(Throughput::Elements(16000));
 
@@ -275,9 +275,8 @@ fn bench_stft_use_cases(c: &mut Criterion) {
                 nzu!(256),
                 WindowType::Hanning,
                 true,
-            )
-            .unwrap();
-            black_box(result);
+            );
+            let _ = black_box(result);
         });
     });
 
@@ -286,8 +285,7 @@ fn bench_stft_use_cases(c: &mut Criterion) {
         (0..44100)
             .map(|i| (i as f64 * 2.0 * std::f64::consts::PI * 440.0 / 44100.0).sin())
             .collect(),
-    )
-    .unwrap();
+    )?;
 
     group.throughput(Throughput::Elements(44100));
 
@@ -299,17 +297,16 @@ fn bench_stft_use_cases(c: &mut Criterion) {
                 nzu!(512),
                 WindowType::Hanning,
                 true,
-            )
-            .unwrap();
-            black_box(result);
+            );
+            let _ = black_box(result);
         });
     });
 
     group.finish();
+    Ok(())
 }
 
-criterion_group!(
-    benches,
+fallible_benches!(
     bench_stft_sizes,
     bench_stft_hop_sizes,
     bench_stft_windows,
@@ -317,5 +314,16 @@ criterion_group!(
     bench_stft_roundtrip,
     bench_stft_signal_lengths,
     bench_stft_use_cases,
+);
+
+criterion_group!(
+    benches,
+    fallible::bench_stft_sizes,
+    fallible::bench_stft_hop_sizes,
+    fallible::bench_stft_windows,
+    fallible::bench_istft,
+    fallible::bench_stft_roundtrip,
+    fallible::bench_stft_signal_lengths,
+    fallible::bench_stft_use_cases,
 );
 criterion_main!(benches);

@@ -1,3 +1,9 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
 /// Test to verify that CQT doesn't suffer from double-windowing.
 ///
 /// Before the fix, CQT would apply both the STFT window AND the CQT kernel window,

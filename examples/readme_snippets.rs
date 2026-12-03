@@ -2,7 +2,7 @@ use non_empty_slice::NonEmptyVec;
 use spectrograms::*;
 use std::f64::consts::PI;
 
-fn samples() -> NonEmptyVec<f64> {
+fn samples() -> Result<NonEmptyVec<f64>, Box<dyn std::error::Error>> {
     let sample_rate = 16000.0;
     let samples: Vec<f64> = (0..16000)
         .map(|i| {
@@ -10,10 +10,10 @@ fn samples() -> NonEmptyVec<f64> {
             (2.0 * PI * 440.0 * t).sin()
         })
         .collect();
-    NonEmptyVec::new(samples).unwrap()
+    Ok(NonEmptyVec::new(samples)?)
 }
 
-pub fn main() -> Result<(), SpectrogramError> {
+pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("---");
     println!("Basic spectrogram example:");
     println!("---");
@@ -69,8 +69,8 @@ pub fn main() -> Result<(), SpectrogramError> {
     Ok(())
 }
 
-fn basic_spectrogram_example() -> SpectrogramResult<()> {
-    let samples = samples();
+fn basic_spectrogram_example() -> Result<(), Box<dyn std::error::Error>> {
+    let samples = samples()?;
     // Configure parameters
     let stft = StftParams::new(
         nzu!(512),           // FFT size
@@ -90,8 +90,8 @@ fn basic_spectrogram_example() -> SpectrogramResult<()> {
     Ok(())
 }
 
-fn mel_spectrogram_example() -> SpectrogramResult<()> {
-    let samples = samples();
+fn mel_spectrogram_example() -> Result<(), Box<dyn std::error::Error>> {
+    let samples = samples()?;
     let stft = StftParams::new(nzu!(512), nzu!(256), WindowType::Hanning, true)?;
     let params = SpectrogramParams::new(stft, 16000.0)?;
 
@@ -116,7 +116,7 @@ fn mel_spectrogram_example() -> SpectrogramResult<()> {
     Ok(())
 }
 
-fn efficient_batch_processing() -> SpectrogramResult<()> {
+fn efficient_batch_processing() -> Result<(), Box<dyn std::error::Error>> {
     use non_empty_slice::non_empty_vec;
     use spectrograms::*;
     let signals = vec![
@@ -143,7 +143,7 @@ fn efficient_batch_processing() -> SpectrogramResult<()> {
     Ok(())
 }
 
-fn _2d_fft_and_image_processing() -> SpectrogramResult<()> {
+fn _2d_fft_and_image_processing() -> Result<(), Box<dyn std::error::Error>> {
     use ndarray::Array2;
     use spectrograms::fft2d::*;
     use spectrograms::image_ops::*;
@@ -172,7 +172,7 @@ fn _2d_fft_and_image_processing() -> SpectrogramResult<()> {
     Ok(())
 }
 
-fn efficient_batch_image_processing() -> SpectrogramResult<()> {
+fn efficient_batch_image_processing() -> Result<(), Box<dyn std::error::Error>> {
     use ndarray::Array2;
     use spectrograms::fft2d::Fft2dPlanner;
 
@@ -195,8 +195,8 @@ fn efficient_batch_image_processing() -> SpectrogramResult<()> {
     Ok(())
 }
 
-fn mfccs() -> SpectrogramResult<()> {
-    let samples = samples();
+fn mfccs() -> Result<(), Box<dyn std::error::Error>> {
+    let samples = samples()?;
     let stft = StftParams::new(nzu!(512), nzu!(160), WindowType::Hanning, true)?;
     let mfcc_params = MfccParams::new(nzu!(13));
 
@@ -213,8 +213,8 @@ fn mfccs() -> SpectrogramResult<()> {
     Ok(())
 }
 
-fn _chromagram() -> SpectrogramResult<()> {
-    let samples = samples();
+fn _chromagram() -> Result<(), Box<dyn std::error::Error>> {
+    let samples = samples()?;
     let stft = StftParams::new(nzu!(4096), nzu!(512), WindowType::Hanning, true)?;
     let chroma_params = ChromaParams::music_standard();
 
@@ -226,7 +226,7 @@ fn _chromagram() -> SpectrogramResult<()> {
     Ok(())
 }
 
-fn binaural_examples() -> SpectrogramResult<()> {
+fn binaural_examples() -> Result<(), Box<dyn std::error::Error>> {
     use spectrograms::binaural::*;
 
     let sample_rate = 44100.0;
@@ -241,8 +241,8 @@ fn binaural_examples() -> SpectrogramResult<()> {
         .map(|i| (2.0 * PI * 440.0 * (i as f64 + 2.0) / sample_rate).sin())
         .collect();
 
-    let left = non_empty_slice::NonEmptyVec::new(left).unwrap();
-    let right = non_empty_slice::NonEmptyVec::new(right).unwrap();
+    let left = non_empty_slice::NonEmptyVec::new(left)?;
+    let right = non_empty_slice::NonEmptyVec::new(right)?;
     let audio = [left.as_non_empty_slice(), right.as_non_empty_slice()];
 
     let stft = StftParams::new(nzu!(4096), nzu!(1024), WindowType::Hanning, true)?;
@@ -305,7 +305,7 @@ fn binaural_examples() -> SpectrogramResult<()> {
     Ok(())
 }
 
-fn mdct_example() -> SpectrogramResult<()> {
+fn mdct_example() -> Result<(), Box<dyn std::error::Error>> {
     use spectrograms::{MdctParams, imdct, mdct};
 
     let sample_rate = 44100.0;
@@ -314,7 +314,7 @@ fn mdct_example() -> SpectrogramResult<()> {
     let signal: Vec<f64> = (0..n_samples)
         .map(|i| (2.0 * PI * freq * i as f64 / sample_rate).sin())
         .collect();
-    let signal = non_empty_slice::NonEmptyVec::new(signal).unwrap();
+    let signal = non_empty_slice::NonEmptyVec::new(signal)?;
 
     // Sine window gives perfect reconstruction with 50% hop
     let params = MdctParams::sine_window(nzu!(512))?;
@@ -348,7 +348,7 @@ fn mdct_example() -> SpectrogramResult<()> {
 }
 
 #[allow(unused)]
-fn window_functions() -> SpectrogramResult<()> {
+fn window_functions() -> Result<(), Box<dyn std::error::Error>> {
     // Parse from string
     let window: WindowType = "hanning".parse()?;
     let kaiser: WindowType = "kaiser=8.0".parse()?;
@@ -358,15 +358,15 @@ fn window_functions() -> SpectrogramResult<()> {
     let gauss = WindowType::Gaussian { std: 0.4 };
 
     // Generate windows
-    let hann_window = make_window::<f64>(WindowType::Hanning, nzu!(512));
-    let kaiser_window = make_window::<f64>(WindowType::Kaiser { beta: 8.0 }, nzu!(512));
+    let hann_window = try_make_window::<f64>(WindowType::Hanning, nzu!(512))?;
+    let kaiser_window = try_make_window::<f64>(WindowType::Kaiser { beta: 8.0 }, nzu!(512))?;
     // etc.
 
     Ok(())
 }
 
 #[allow(unused)]
-fn default_presets() -> SpectrogramResult<()> {
+fn default_presets() -> Result<(), Box<dyn std::error::Error>> {
     // Speech processing preset
     // n_fft=512, hop_size=160
     let params = SpectrogramParams::speech_default(16000.0)?;
@@ -379,8 +379,8 @@ fn default_presets() -> SpectrogramResult<()> {
 }
 
 #[allow(unused)]
-fn accessing_results() -> SpectrogramResult<()> {
-    let samples = samples();
+fn accessing_results() -> Result<(), Box<dyn std::error::Error>> {
+    let samples = samples()?;
     let params = SpectrogramParams::speech_default(16000.0)?;
     let spec = LinearPowerSpectrogram::compute(&samples, &params, None)?;
 

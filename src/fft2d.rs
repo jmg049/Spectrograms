@@ -11,6 +11,7 @@
 //! # Examples
 //!
 //! ```rust
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use spectrograms::fft2d::fft2d;
 //! use ndarray::Array2;
 //!
@@ -18,10 +19,12 @@
 //! let image = Array2::<f64>::zeros((128, 128));
 //!
 //! // Compute 2D FFT
-//! let spectrum = fft2d(&image.view()).unwrap();
+//! let spectrum = fft2d(&image.view())?;
 //!
 //! // Output shape is 128 x 65 due to Hermitian symmetry
 //! assert_eq!(spectrum.shape(), &[128, 65]);
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! # Output Shape
@@ -61,12 +64,15 @@ use crate::{SpectrogramError, SpectrogramResult};
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::fft2d::fft2d;
 /// use ndarray::Array2;
 ///
 /// let img = Array2::<f64>::zeros((64, 64));
-/// let spectrum = fft2d(&img.view()).unwrap();
+/// let spectrum = fft2d(&img.view())?;
 /// assert_eq!(spectrum.shape(), &[64, 33]); // 64 x (64/2 + 1)
+/// # Ok(())
+/// # }
 /// ```
 ///
 /// # Performance
@@ -128,6 +134,7 @@ pub fn fft2d<T: Sample>(data: &ArrayView2<T>) -> SpectrogramResult<Array2<Comple
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::fft2d::{fft2d, ifft2d};
 /// use spectrograms::nzu;
 /// use ndarray::Array2;
@@ -136,13 +143,15 @@ pub fn fft2d<T: Sample>(data: &ArrayView2<T>) -> SpectrogramResult<Array2<Comple
 ///     (i as f64 * 0.1).sin() + (j as f64 * 0.2).cos()
 /// });
 ///
-/// let spectrum = fft2d(&original.view()).unwrap();
-/// let reconstructed = ifft2d(&spectrum, 64).unwrap();
+/// let spectrum = fft2d(&original.view())?;
+/// let reconstructed = ifft2d(&spectrum, 64)?;
 ///
 /// // Check roundtrip accuracy
 /// for ((i, j), &val) in original.indexed_iter() {
 ///     assert!((reconstructed[[i, j]] - val).abs() < 1e-10);
 /// }
+/// # Ok(())
+/// # }
 /// ```
 #[inline]
 pub fn ifft2d<T: Sample>(
@@ -201,14 +210,17 @@ pub fn ifft2d<T: Sample>(
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::fft2d::power_spectrum_2d;
 /// use ndarray::Array2;
 ///
 /// let img = Array2::<f64>::ones((32, 32));
-/// let power = power_spectrum_2d(&img.view()).unwrap();
+/// let power = power_spectrum_2d(&img.view())?;
 ///
 /// // DC component (0,0) should have all the energy
 /// assert!(power[[0, 0]] > 1000.0);
+/// # Ok(())
+/// # }
 /// ```
 #[inline]
 pub fn power_spectrum_2d<T: Sample>(data: &ArrayView2<T>) -> SpectrogramResult<Array2<T>> {
@@ -234,11 +246,14 @@ pub fn power_spectrum_2d<T: Sample>(data: &ArrayView2<T>) -> SpectrogramResult<A
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::fft2d::magnitude_spectrum_2d;
 /// use ndarray::Array2;
 ///
 /// let img = Array2::<f64>::zeros((32, 32));
-/// let magnitude = magnitude_spectrum_2d(&img.view()).unwrap();
+/// let magnitude = magnitude_spectrum_2d(&img.view())?;
+/// # Ok(())
+/// # }
 /// ```
 #[inline]
 pub fn magnitude_spectrum_2d<T: Sample>(data: &ArrayView2<T>) -> SpectrogramResult<Array2<T>> {
@@ -269,12 +284,15 @@ pub fn magnitude_spectrum_2d<T: Sample>(data: &ArrayView2<T>) -> SpectrogramResu
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::fft2d::{power_spectrum_2d, fftshift};
 /// use ndarray::{Array2, ArrayView2};
 ///
 /// let img = Array2::<f64>::ones((32, 32));
-/// let power = power_spectrum_2d(&img.view()).unwrap();
+/// let power = power_spectrum_2d(&img.view())?;
 /// let shifted = fftshift(power);
+/// # Ok(())
+/// # }
 /// ```
 #[inline]
 #[must_use]
@@ -477,6 +495,7 @@ pub fn rfftfreq<T: Sample>(n: usize, d: f64) -> Vec<T> {
 /// # Examples
 ///
 /// ```rust
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::fft2d::Fft2dPlanner;
 /// use ndarray::Array2;
 ///
@@ -485,8 +504,10 @@ pub fn rfftfreq<T: Sample>(n: usize, d: f64) -> Vec<T> {
 /// // Process multiple images with same size
 /// for _ in 0..10 {
 ///     let img = Array2::<f64>::zeros((128, 128));
-///     let spectrum = planner.fft2d(&img.view()).unwrap();
+///     let spectrum = planner.fft2d(&img.view())?;
 /// }
+/// # Ok(())
+/// # }
 /// ```
 pub struct Fft2dPlanner<T: Sample = f64> {
     cache_r2c: HashMap<(usize, usize), T::R2cPlan2d>,

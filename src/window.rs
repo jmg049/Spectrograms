@@ -7,7 +7,8 @@ use std::{
 
 use non_empty_slice::NonEmptyVec;
 
-use crate::{SpectrogramError, make_window};
+use crate::SpectrogramError;
+use crate::spectrogram::{BuiltinWindow, builtin_window};
 
 /// Window functions for spectral analysis and filtering.
 ///
@@ -38,7 +39,7 @@ pub enum WindowType {
     },
     /// Custom pre-computed window coefficients.
     ///
-    /// The length must match the FFT size used in `make_window`.
+    /// The length must match the FFT size used in `try_make_window`.
     /// Use `WindowType::custom()` to create a custom window from a vector of coefficients.
     Custom {
         /// Pre-computed window coefficients
@@ -86,11 +87,14 @@ impl WindowType {
     /// # Examples
     ///
     /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use spectrograms::WindowType;
     ///
     /// // Create a simple triangular window
     /// let coeffs = vec![0.0, 0.5, 1.0, 0.5, 0.0];
-    /// let window = WindowType::custom(coeffs).unwrap();
+    /// let window = WindowType::custom(coeffs)?;
+    /// # Ok(())
+    /// # }
     /// ```
     #[inline]
     pub fn custom(coefficients: Vec<f64>) -> Result<Self, SpectrogramError> {
@@ -120,15 +124,18 @@ impl WindowType {
     /// # Examples
     ///
     /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use spectrograms::WindowType;
     ///
     /// // Create a window normalized to unit sum
     /// let coeffs = vec![1.0, 2.0, 3.0, 2.0, 1.0];
-    /// let window = WindowType::custom_with_normalization(coeffs, Some("sum")).unwrap();
+    /// let window = WindowType::custom_with_normalization(coeffs, Some("sum"))?;
     ///
     /// // Create a window normalized to unit peak
     /// let coeffs = vec![0.0, 0.5, 1.0, 0.5, 0.0];
-    /// let window = WindowType::custom_with_normalization(coeffs, Some("peak")).unwrap();
+    /// let window = WindowType::custom_with_normalization(coeffs, Some("peak"))?;
+    /// # Ok(())
+    /// # }
     /// ```
     #[inline]
     pub fn custom_with_normalization(
@@ -222,37 +229,37 @@ impl WindowType {
 #[must_use]
 #[inline]
 pub fn hanning_window(n: NonZeroUsize) -> NonEmptyVec<f64> {
-    make_window(WindowType::Hanning, n)
+    builtin_window(BuiltinWindow::Hanning, n)
 }
 
 #[must_use]
 #[inline]
 pub fn hamming_window(n: NonZeroUsize) -> NonEmptyVec<f64> {
-    make_window(WindowType::Hamming, n)
+    builtin_window(BuiltinWindow::Hamming, n)
 }
 
 #[must_use]
 #[inline]
 pub fn blackman_window(n: NonZeroUsize) -> NonEmptyVec<f64> {
-    make_window(WindowType::Blackman, n)
+    builtin_window(BuiltinWindow::Blackman, n)
 }
 
 #[must_use]
 #[inline]
 pub fn rectangular_window(n: NonZeroUsize) -> NonEmptyVec<f64> {
-    make_window(WindowType::Rectangular, n)
+    builtin_window(BuiltinWindow::Rectangular, n)
 }
 
 #[must_use]
 #[inline]
 pub fn kaiser_window(n: NonZeroUsize, beta: f64) -> NonEmptyVec<f64> {
-    make_window(WindowType::Kaiser { beta }, n)
+    builtin_window(BuiltinWindow::Kaiser { beta }, n)
 }
 
 #[must_use]
 #[inline]
 pub fn gaussian_window(n: NonZeroUsize, std: f64) -> NonEmptyVec<f64> {
-    make_window(WindowType::Gaussian { std }, n)
+    builtin_window(BuiltinWindow::Gaussian { std }, n)
 }
 
 impl Display for WindowType {
@@ -271,7 +278,7 @@ impl Display for WindowType {
 }
 
 // Cache the compiled regex for window type parsing
-static WINDOW_REGEX: OnceLock<regex::Regex> = OnceLock::new();
+static WINDOW_REGEX: OnceLock<Result<regex::Regex, regex::Error>> = OnceLock::new();
 
 impl FromStr for WindowType {
     type Err = SpectrogramError;
@@ -289,8 +296,10 @@ impl FromStr for WindowType {
             regex::RegexBuilder::new(pattern)
                 .case_insensitive(true)
                 .build()
-                .expect("hardcoded window regex should compile")
         });
+        let reg = reg.as_ref().map_err(|e| {
+            SpectrogramError::internal_error(format!("window type pattern does not compile: {e}"))
+        })?;
 
         let normalised = s.trim();
         match reg.captures(normalised) {

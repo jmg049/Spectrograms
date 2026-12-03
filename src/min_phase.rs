@@ -43,14 +43,17 @@ const DEFAULT_OVERSAMPLE: usize = 8;
 ///
 /// # Example
 /// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::minimum_phase;
 ///
 /// // A 5-tap linear-phase (symmetric) low-pass prototype.
 /// let lin = [0.1_f64, 0.2, 0.4, 0.2, 0.1];
-/// let mp = minimum_phase(&lin).unwrap();
+/// let mp = minimum_phase(&lin)?;
 /// assert_eq!(mp.len(), lin.len());
 /// // Minimum-phase energy is front-loaded: first tap is the largest.
 /// assert!(mp[0].abs() >= mp[mp.len() - 1].abs());
+/// # Ok(())
+/// # }
 /// ```
 pub fn minimum_phase<T: Sample>(ir: &[T]) -> SpectrogramResult<Vec<T>> {
     minimum_phase_with(ir, ir.len(), DEFAULT_OVERSAMPLE)

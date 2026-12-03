@@ -64,11 +64,11 @@ use non_empty_slice::NonEmptyVec;
 use spectrograms::*;
 
 // f64 (default) — unchanged
-let sig64 = NonEmptyVec::new(vec![0.0_f64; 1024]).unwrap();
+let sig64 = NonEmptyVec::new(vec![0.0_f64; 1024])?;
 let spec64 = stft(&sig64, nzu!(256), nzu!(128), WindowType::Hanning, true)?;
 
 // f32 — inferred from the input type
-let sig32 = NonEmptyVec::new(vec![0.0_f32; 1024]).unwrap();
+let sig32 = NonEmptyVec::new(vec![0.0_f32; 1024])?;
 let spec32 = stft(&sig32, nzu!(256), nzu!(128), WindowType::Hanning, true)?;
 ```
 
@@ -144,7 +144,7 @@ let samples: Vec<f64> = (0..16000)
         (2.0 * PI * 440.0 * t).sin()
     })
     .collect();
-let samples = NonEmptyVec::new(samples).unwrap();
+let samples = NonEmptyVec::new(samples)?;
 samples
 ```
 
@@ -842,7 +842,7 @@ use non_empty_slice::NonEmptyVec;
 let samples: Vec<f64> = (0..8192)
     .map(|i| (i as f64 * 0.01).sin())
     .collect();
-let samples = NonEmptyVec::new(samples).unwrap();
+let samples = NonEmptyVec::new(samples)?;
 
 // Sine window + 50% hop = perfect reconstruction
 let params = MdctParams::sine_window(nzu!(1024))?;
@@ -977,8 +977,8 @@ let hann = WindowType::Hanning;
 let gauss = WindowType::Gaussian { std: 80.0 }; // std in samples
 
 // Generate windows
-let hann_window = make_window(WindowType::Hanning, nzu!(512));
-let kaiser_window = make_window(WindowType::Kaiser { beta: 8.0 }, nzu!(512));
+let hann_window = try_make_window::<f64>(WindowType::Hanning, nzu!(512))?;
+let kaiser_window = try_make_window::<f64>(WindowType::Kaiser { beta: 8.0 }, nzu!(512))?;
 // etc.
 
 // Custom windows
