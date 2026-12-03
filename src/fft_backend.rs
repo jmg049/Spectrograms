@@ -1079,13 +1079,24 @@ pub mod fftw_backend {
     //! FFTW3 backend (double precision only).
     //!
     //! Plans copy data into FFTW-aligned buffers, run the plan, and copy the result
-    //! out. Real-to-complex and complex-to-real plans share their plan and buffers
-    //! through `Rc`, so they are not `Send`: use each plan on the thread that made it.
+    //! out. Plans of the same shape share one FFTW plan handle through `Arc`, and
+    //! each plan owns its buffers, so every plan type here is `Send`.
+    //!
+    //! This is sound because of how FFTW handles threads:
+    //! - Running a plan with the new-array execute functions
+    //!   (`fftw_execute_dft_r2c` and the others) is thread-safe, even for the same
+    //!   plan on several threads at once, because execution does not change the plan.
+    //! - Creating and destroying plans is not thread-safe. Both happen only while
+    //!   holding the global planner lock.
+    //!
+    //! This module only ever runs plans with the new-array execute functions, on
+    //! buffers from `fftw_malloc`. Those buffers all have the alignment FFTW planned
+    //! for, which the new-array functions require.
 
+    use std::alloc::Layout;
     use std::collections::HashMap;
     use std::ptr::NonNull;
-    use std::rc::Rc;
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
 
     use num_complex::Complex;
 
@@ -1114,6 +1125,7 @@ pub mod fftw_backend {
     #[derive(Debug)]
     struct FftwBuffer<T> {
         ptr: NonNull<T>,
+        len: usize,
     }
 
     impl<T> FftwBuffer<T> {
@@ -1130,7 +1142,17 @@ pub mod fftw_backend {
             let ptr = NonNull::new(raw).ok_or_else(|| {
                 SpectrogramError::fft_backend("fftw", "fftw_malloc returned null")
             })?;
-            Ok(Self { ptr })
+            Ok(Self { ptr, len })
+        }
+
+        /// Allocate a buffer of the same length. Running out of memory aborts,
+        /// as it does when cloning a `Vec`.
+        fn allocate_like(&self) -> Self {
+            Self::allocate(self.len).unwrap_or_else(|_| {
+                std::alloc::handle_alloc_error(
+                    Layout::array::<T>(self.len).unwrap_or_else(|_| Layout::new::<T>()),
+                )
+            })
         }
 
         #[inline]
@@ -1168,9 +1190,19 @@ pub mod fftw_backend {
         }
     }
 
-    // SAFETY: an FFTW plan is not tied to the thread that made it. Running a plan is
-    // thread-safe in FFTW, and `drop` takes the planner lock before destroying it.
+    // SAFETY: an FFTW plan is not tied to the thread that made it, and `drop`
+    // takes the planner lock before destroying it.
     unsafe impl Send for PlanHandle {}
+
+    // SAFETY: through a shared reference, this module only passes the plan to the
+    // new-array execute functions. FFTW documents those as thread-safe, also for
+    // the same plan on several threads at once, since execution does not modify
+    // the plan. Each caller passes buffers that it alone uses.
+    //
+    // The plan also keeps the pointers of the buffers it was planned with. Only
+    // `fftw_execute` reads those, and this module never calls it. So a shared plan
+    // stays valid after the plan that created it, and its buffers, are dropped.
+    unsafe impl Sync for PlanHandle {}
 
     impl Drop for PlanHandle {
         fn drop(&mut self) {
@@ -1183,32 +1215,65 @@ pub mod fftw_backend {
         }
     }
 
-    /// A real-to-complex plan with its buffers.
+    /// An FFTW plan handle, which may be shared with other plans of the same
+    /// shape, and the input and output buffers that only this plan uses.
     #[derive(Debug)]
-    struct PlanInner {
-        n_fft: usize,
-        out_len: usize,
-        // Declared first so the plan is destroyed before the buffers it refers to.
-        plan: PlanHandle,
-        input: FftwBuffer<f64>,
-        output: FftwBuffer<fftw_sys::fftw_complex>,
+    struct PlanBuffers<I, O> {
+        plan: Arc<PlanHandle>,
+        input: FftwBuffer<I>,
+        output: FftwBuffer<O>,
     }
 
-    /// A complex-to-real plan with its buffers.
-    #[derive(Debug)]
-    struct InversePlanInner {
-        n_fft: usize,
-        in_len: usize,
-        plan: PlanHandle,
-        input: FftwBuffer<fftw_sys::fftw_complex>,
-        output: FftwBuffer<f64>,
+    impl<I, O> PlanBuffers<I, O> {
+        /// Allocate buffers of `in_len` and `out_len` values and create a plan for
+        /// them while holding the planner lock. `make` calls the `fftw_plan_*`
+        /// function and must plan an out-of-place transform with exactly these lengths.
+        fn plan(
+            in_len: usize,
+            out_len: usize,
+            what: &str,
+            make: impl FnOnce(*mut I, *mut O) -> fftw_sys::fftw_plan,
+        ) -> SpectrogramResult<Self> {
+            let input = FftwBuffer::<I>::allocate(in_len)?;
+            let output = FftwBuffer::<O>::allocate(out_len)?;
+            let lock = planner_lock()?;
+            let raw = make(input.as_ptr(), output.as_ptr());
+            drop(lock);
+            Ok(Self {
+                plan: Arc::new(PlanHandle::new(raw, what)?),
+                input,
+                output,
+            })
+        }
+
+        /// Share `plan` and allocate new buffers of `in_len` and `out_len` values,
+        /// the lengths `plan` was created for.
+        fn share(plan: &Arc<PlanHandle>, in_len: usize, out_len: usize) -> SpectrogramResult<Self> {
+            Ok(Self {
+                plan: Arc::clone(plan),
+                input: FftwBuffer::allocate(in_len)?,
+                output: FftwBuffer::allocate(out_len)?,
+            })
+        }
     }
 
-    /// Planner for FFTW plans. Caches 1D real-to-complex and complex-to-real plans by size.
+    impl<I, O> Clone for PlanBuffers<I, O> {
+        /// Share the plan handle and allocate new buffers for the copy.
+        fn clone(&self) -> Self {
+            Self {
+                plan: Arc::clone(&self.plan),
+                input: self.input.allocate_like(),
+                output: self.output.allocate_like(),
+            }
+        }
+    }
+
+    /// Planner for FFTW plans. Caches the plan handles of 1D real-to-complex and
+    /// complex-to-real plans by size; each plan it returns has its own buffers.
     #[derive(Default)]
     pub struct FftwPlanner {
-        cache_r2c: HashMap<usize, Rc<PlanInner>>,
-        cache_c2r: HashMap<usize, Rc<InversePlanInner>>,
+        cache_r2c: HashMap<usize, Arc<PlanHandle>>,
+        cache_c2r: HashMap<usize, Arc<PlanHandle>>,
     }
 
     impl FftwPlanner {
@@ -1218,118 +1283,87 @@ pub mod fftw_backend {
             Self::default()
         }
 
-        fn build_plan(n_fft: usize) -> SpectrogramResult<PlanInner> {
-            let out_len = r2c_output_size(n_fft);
-            let input = FftwBuffer::<f64>::allocate(n_fft)?;
-            let output = FftwBuffer::<fftw_sys::fftw_complex>::allocate(out_len)?;
+        fn build_plan(n_fft: usize) -> SpectrogramResult<FftwPlan> {
             let n = fftw_size(n_fft, "n_fft")?;
-
-            let _lock = planner_lock()?;
-            // SAFETY: the buffers hold `n_fft` reals and `n_fft / 2 + 1` complex values,
-            // as an r2c plan of size `n_fft` requires, and outlive the plan.
-            let plan = unsafe {
-                fftw_sys::fftw_plan_dft_r2c_1d(
-                    n,
-                    input.as_ptr(),
-                    output.as_ptr(),
-                    fftw_sys::FFTW_ESTIMATE,
-                )
-            };
-            Ok(PlanInner {
-                n_fft,
-                out_len,
-                plan: PlanHandle::new(plan, "r2c")?,
-                input,
-                output,
-            })
+            let inner = PlanBuffers::plan(n_fft, r2c_output_size(n_fft), "r2c", |i, o| {
+                // SAFETY: the buffers hold `n_fft` reals and `n_fft / 2 + 1` complex
+                // values, as an r2c plan of size `n_fft` requires.
+                unsafe { fftw_sys::fftw_plan_dft_r2c_1d(n, i, o, fftw_sys::FFTW_ESTIMATE) }
+            })?;
+            Ok(FftwPlan { inner })
         }
 
-        fn get_or_create(&mut self, n_fft: usize) -> SpectrogramResult<Rc<PlanInner>> {
-            if let Some(p) = self.cache_r2c.get(&n_fft) {
-                return Ok(Rc::clone(p));
+        fn get_or_create(&mut self, n_fft: usize) -> SpectrogramResult<FftwPlan> {
+            if let Some(handle) = self.cache_r2c.get(&n_fft) {
+                let inner = PlanBuffers::share(handle, n_fft, r2c_output_size(n_fft))?;
+                return Ok(FftwPlan { inner });
             }
-            let p = Rc::new(Self::build_plan(n_fft)?);
-            self.cache_r2c.insert(n_fft, Rc::clone(&p));
-            Ok(p)
+            let plan = Self::build_plan(n_fft)?;
+            self.cache_r2c.insert(n_fft, Arc::clone(&plan.inner.plan));
+            Ok(plan)
         }
 
-        fn build_inverse_plan(n_fft: usize) -> SpectrogramResult<InversePlanInner> {
-            let in_len = r2c_output_size(n_fft);
-            let input = FftwBuffer::<fftw_sys::fftw_complex>::allocate(in_len)?;
-            let output = FftwBuffer::<f64>::allocate(n_fft)?;
+        fn build_inverse_plan(n_fft: usize) -> SpectrogramResult<FftwInversePlan> {
             let n = fftw_size(n_fft, "n_fft")?;
-
-            let _lock = planner_lock()?;
-            // SAFETY: the buffers hold `n_fft / 2 + 1` complex values and `n_fft` reals,
-            // as a c2r plan of size `n_fft` requires, and outlive the plan.
-            let plan = unsafe {
-                fftw_sys::fftw_plan_dft_c2r_1d(
-                    n,
-                    input.as_ptr(),
-                    output.as_ptr(),
-                    fftw_sys::FFTW_ESTIMATE,
-                )
-            };
-            Ok(InversePlanInner {
-                n_fft,
-                in_len,
-                plan: PlanHandle::new(plan, "c2r")?,
-                input,
-                output,
-            })
+            let inner = PlanBuffers::plan(r2c_output_size(n_fft), n_fft, "c2r", |i, o| {
+                // SAFETY: the buffers hold `n_fft / 2 + 1` complex values and
+                // `n_fft` reals, as a c2r plan of size `n_fft` requires.
+                unsafe { fftw_sys::fftw_plan_dft_c2r_1d(n, i, o, fftw_sys::FFTW_ESTIMATE) }
+            })?;
+            Ok(FftwInversePlan { inner })
         }
 
-        fn get_or_create_inverse(
-            &mut self,
-            n_fft: usize,
-        ) -> SpectrogramResult<Rc<InversePlanInner>> {
-            if let Some(p) = self.cache_c2r.get(&n_fft) {
-                return Ok(Rc::clone(p));
+        fn get_or_create_inverse(&mut self, n_fft: usize) -> SpectrogramResult<FftwInversePlan> {
+            if let Some(handle) = self.cache_c2r.get(&n_fft) {
+                let inner = PlanBuffers::share(handle, r2c_output_size(n_fft), n_fft)?;
+                return Ok(FftwInversePlan { inner });
             }
-            let p = Rc::new(Self::build_inverse_plan(n_fft)?);
-            self.cache_c2r.insert(n_fft, Rc::clone(&p));
-            Ok(p)
+            let plan = Self::build_inverse_plan(n_fft)?;
+            self.cache_c2r.insert(n_fft, Arc::clone(&plan.inner.plan));
+            Ok(plan)
         }
     }
 
     /// Real-to-complex 1D plan (f64) backed by FFTW3.
+    ///
+    /// Cloning shares the FFTW plan and allocates new buffers.
     #[derive(Debug, Clone)]
     pub struct FftwPlan {
-        inner: Rc<PlanInner>,
+        inner: PlanBuffers<f64, fftw_sys::fftw_complex>,
     }
 
     impl FftwPlan {
-        const fn new(plan: Rc<PlanInner>) -> Self {
-            Self { inner: plan }
-        }
-
         /// Build an uncached plan of size `n_fft`.
         pub(crate) fn for_size(n_fft: usize) -> SpectrogramResult<Self> {
-            Ok(Self::new(Rc::new(FftwPlanner::build_plan(n_fft)?)))
+            FftwPlanner::build_plan(n_fft)
         }
     }
 
     impl R2cPlan<f64> for FftwPlan {
         fn n_fft(&self) -> usize {
-            self.inner.n_fft
+            self.inner.input.len
         }
 
         fn output_len(&self) -> usize {
-            self.inner.out_len
+            self.inner.output.len
         }
 
         fn process(&mut self, input: &[f64], output: &mut [Complex<f64>]) -> SpectrogramResult<()> {
-            let p = &*self.inner;
-            validate_fft_io(p.n_fft, input, output)?;
+            let p = &self.inner;
+            validate_fft_io(p.input.len, input, output)?;
 
-            // SAFETY: `input` has `n_fft` values and `output` has `out_len` (checked
-            // above), matching the plan buffers. `fftw_complex` is `Complex<f64>`.
-            // `Rc` keeps the plan on one thread, and no other reference to the
-            // buffers is live during this call.
+            // SAFETY: `input` and `output` have the lengths of the plan buffers
+            // (checked above). `fftw_complex` is `Complex<f64>`. The buffers belong
+            // to this plan alone and `&mut self` makes this the only use of them;
+            // running a possibly shared plan is thread-safe (see the module docs).
             unsafe {
-                core::ptr::copy_nonoverlapping(input.as_ptr(), p.input.as_ptr(), p.n_fft);
+                core::ptr::copy_nonoverlapping(input.as_ptr(), p.input.as_ptr(), p.input.len);
                 fftw_sys::fftw_execute_dft_r2c(p.plan.0, p.input.as_ptr(), p.output.as_ptr());
-                core::ptr::copy_nonoverlapping(p.output.as_ptr(), output.as_mut_ptr(), p.out_len);
+                core::ptr::copy_nonoverlapping(
+                    p.output.as_ptr(),
+                    output.as_mut_ptr(),
+                    p.output.len,
+                );
             }
             Ok(())
         }
@@ -1339,41 +1373,53 @@ pub mod fftw_backend {
         type Plan = FftwPlan;
 
         fn plan_r2c(&mut self, n_fft: usize) -> SpectrogramResult<Self::Plan> {
-            Ok(FftwPlan::new(self.get_or_create(n_fft)?))
+            self.get_or_create(n_fft)
         }
     }
 
     /// Complex-to-real 1D plan (f64) backed by FFTW3. Output is scaled by `1 / n_fft`.
+    ///
+    /// Cloning shares the FFTW plan and allocates new buffers.
     #[derive(Debug, Clone)]
     pub struct FftwInversePlan {
-        inner: Rc<InversePlanInner>,
+        inner: PlanBuffers<fftw_sys::fftw_complex, f64>,
     }
 
     impl C2rPlan<f64> for FftwInversePlan {
         fn n_fft(&self) -> usize {
-            self.inner.n_fft
+            self.inner.output.len
         }
 
         fn input_len(&self) -> usize {
-            self.inner.in_len
+            self.inner.input.len
         }
 
         fn process(&mut self, input: &[Complex<f64>], output: &mut [f64]) -> SpectrogramResult<()> {
-            let p = &*self.inner;
-            if input.len() != p.in_len {
-                return Err(SpectrogramError::dimension_mismatch(p.in_len, input.len()));
+            let p = &self.inner;
+            if input.len() != p.input.len {
+                return Err(SpectrogramError::dimension_mismatch(
+                    p.input.len,
+                    input.len(),
+                ));
             }
-            if output.len() != p.n_fft {
-                return Err(SpectrogramError::dimension_mismatch(p.n_fft, output.len()));
+            if output.len() != p.output.len {
+                return Err(SpectrogramError::dimension_mismatch(
+                    p.output.len,
+                    output.len(),
+                ));
             }
 
             // SAFETY: lengths match the plan buffers (checked above); see `FftwPlan::process`.
             unsafe {
-                core::ptr::copy_nonoverlapping(input.as_ptr(), p.input.as_ptr(), p.in_len);
+                core::ptr::copy_nonoverlapping(input.as_ptr(), p.input.as_ptr(), p.input.len);
                 fftw_sys::fftw_execute_dft_c2r(p.plan.0, p.input.as_ptr(), p.output.as_ptr());
-                core::ptr::copy_nonoverlapping(p.output.as_ptr(), output.as_mut_ptr(), p.n_fft);
+                core::ptr::copy_nonoverlapping(
+                    p.output.as_ptr(),
+                    output.as_mut_ptr(),
+                    p.output.len,
+                );
             }
-            let scale = 1.0 / p.n_fft as f64;
+            let scale = 1.0 / p.output.len as f64;
             for x in output.iter_mut() {
                 *x *= scale;
             }
@@ -1385,9 +1431,7 @@ pub mod fftw_backend {
         type Plan = FftwInversePlan;
 
         fn plan_c2r(&mut self, n_fft: usize) -> SpectrogramResult<Self::Plan> {
-            Ok(FftwInversePlan {
-                inner: self.get_or_create_inverse(n_fft)?,
-            })
+            self.get_or_create_inverse(n_fft)
         }
     }
 
@@ -1496,109 +1540,63 @@ pub mod fftw_backend {
     // 2D FFT Implementation
     // ========================================================================
 
-    /// A 2D real-to-complex plan with its buffers.
-    #[derive(Debug)]
-    struct PlanInner2d {
-        nrows: usize,
-        ncols: usize,
-        out_len: usize,
-        plan: PlanHandle,
-        input: FftwBuffer<f64>,
-        output: FftwBuffer<fftw_sys::fftw_complex>,
-    }
-
-    /// A 2D complex-to-real plan with its buffers.
-    #[derive(Debug)]
-    struct InversePlanInner2d {
-        nrows: usize,
-        ncols: usize,
-        in_len: usize,
-        plan: PlanHandle,
-        input: FftwBuffer<fftw_sys::fftw_complex>,
-        output: FftwBuffer<f64>,
-    }
-
     impl FftwPlanner {
-        fn build_plan_2d(nrows: usize, ncols: usize) -> SpectrogramResult<PlanInner2d> {
-            let out_shape = crate::fft_backend::r2c_output_size_2d(nrows, ncols);
-            let out_len = out_shape.0 * out_shape.1;
-            let input = FftwBuffer::<f64>::allocate(nrows * ncols)?;
-            let output = FftwBuffer::<fftw_sys::fftw_complex>::allocate(out_len)?;
+        fn build_plan_2d(nrows: usize, ncols: usize) -> SpectrogramResult<FftwPlan2d> {
+            let (out_rows, out_cols) = crate::fft_backend::r2c_output_size_2d(nrows, ncols);
             let n0 = fftw_size(nrows, "nrows")?;
             let n1 = fftw_size(ncols, "ncols")?;
-
-            let _lock = planner_lock()?;
-            // SAFETY: the buffers hold `nrows * ncols` reals and `nrows * (ncols / 2 + 1)`
-            // complex values, as a 2D r2c plan requires, and outlive the plan.
-            let plan = unsafe {
-                fftw_sys::fftw_plan_dft_r2c_2d(
-                    n0,
-                    n1,
-                    input.as_ptr(),
-                    output.as_ptr(),
-                    fftw_sys::FFTW_ESTIMATE,
-                )
-            };
-            Ok(PlanInner2d {
+            let inner = PlanBuffers::plan(nrows * ncols, out_rows * out_cols, "2D r2c", |i, o| {
+                // SAFETY: the buffers hold `nrows * ncols` reals and
+                // `nrows * (ncols / 2 + 1)` complex values, as a 2D r2c plan requires.
+                unsafe { fftw_sys::fftw_plan_dft_r2c_2d(n0, n1, i, o, fftw_sys::FFTW_ESTIMATE) }
+            })?;
+            Ok(FftwPlan2d {
                 nrows,
                 ncols,
-                out_len,
-                plan: PlanHandle::new(plan, "2D r2c")?,
-                input,
-                output,
+                inner,
             })
         }
 
         fn build_inverse_plan_2d(
             nrows: usize,
             ncols: usize,
-        ) -> SpectrogramResult<InversePlanInner2d> {
-            let in_shape = crate::fft_backend::r2c_output_size_2d(nrows, ncols);
-            let in_len = in_shape.0 * in_shape.1;
-            let input = FftwBuffer::<fftw_sys::fftw_complex>::allocate(in_len)?;
-            let output = FftwBuffer::<f64>::allocate(nrows * ncols)?;
+        ) -> SpectrogramResult<FftwInversePlan2d> {
+            let (in_rows, in_cols) = crate::fft_backend::r2c_output_size_2d(nrows, ncols);
             let n0 = fftw_size(nrows, "nrows")?;
             let n1 = fftw_size(ncols, "ncols")?;
-
-            let _lock = planner_lock()?;
-            // SAFETY: the buffers hold `nrows * (ncols / 2 + 1)` complex values and
-            // `nrows * ncols` reals, as a 2D c2r plan requires, and outlive the plan.
-            let plan = unsafe {
-                fftw_sys::fftw_plan_dft_c2r_2d(
-                    n0,
-                    n1,
-                    input.as_ptr(),
-                    output.as_ptr(),
-                    fftw_sys::FFTW_ESTIMATE,
-                )
-            };
-            Ok(InversePlanInner2d {
-                nrows,
-                ncols,
-                in_len,
-                plan: PlanHandle::new(plan, "2D c2r")?,
-                input,
-                output,
-            })
+            let inner = PlanBuffers::plan(in_rows * in_cols, nrows * ncols, "2D c2r", |i, o| {
+                // SAFETY: the buffers hold `nrows * (ncols / 2 + 1)` complex values
+                // and `nrows * ncols` reals, as a 2D c2r plan requires.
+                unsafe { fftw_sys::fftw_plan_dft_c2r_2d(n0, n1, i, o, fftw_sys::FFTW_ESTIMATE) }
+            })?;
+            Ok(FftwInversePlan2d { inner })
         }
     }
 
     /// 2D real-to-complex plan (f64) backed by FFTW3.
+    ///
+    /// Cloning shares the FFTW plan and allocates new buffers.
     #[derive(Debug, Clone)]
     pub struct FftwPlan2d {
-        inner: Rc<PlanInner2d>,
+        nrows: usize,
+        ncols: usize,
+        inner: PlanBuffers<f64, fftw_sys::fftw_complex>,
     }
 
     impl crate::fft_backend::R2cPlan2d<f64> for FftwPlan2d {
         fn process(&mut self, input: &[f64], output: &mut [Complex<f64>]) -> SpectrogramResult<()> {
-            let p = &*self.inner;
-            crate::fft_backend::validate_fft_io_2d(p.nrows, p.ncols, input, output)?;
+            let p = &self.inner;
+            crate::fft_backend::validate_fft_io_2d(self.nrows, self.ncols, input, output)?;
 
             // SAFETY: lengths match the plan buffers (checked above); see `FftwPlan::process`.
             unsafe {
-                core::ptr::copy_nonoverlapping(input.as_ptr(), p.input.as_ptr(), input.len());
+                core::ptr::copy_nonoverlapping(input.as_ptr(), p.input.as_ptr(), p.input.len);
                 fftw_sys::fftw_execute_dft_r2c(p.plan.0, p.input.as_ptr(), p.output.as_ptr());
-                core::ptr::copy_nonoverlapping(p.output.as_ptr(), output.as_mut_ptr(), p.out_len);
+                core::ptr::copy_nonoverlapping(
+                    p.output.as_ptr(),
+                    output.as_mut_ptr(),
+                    p.output.len,
+                );
             }
             Ok(())
         }
@@ -1608,36 +1606,45 @@ pub mod fftw_backend {
         type Plan = FftwPlan2d;
 
         fn plan_r2c_2d(&mut self, nrows: usize, ncols: usize) -> SpectrogramResult<Self::Plan> {
-            Ok(FftwPlan2d {
-                inner: Rc::new(Self::build_plan_2d(nrows, ncols)?),
-            })
+            Self::build_plan_2d(nrows, ncols)
         }
     }
 
     /// 2D complex-to-real plan (f64) backed by FFTW3. Output is scaled by `1 / (nrows * ncols)`.
+    ///
+    /// Cloning shares the FFTW plan and allocates new buffers.
     #[derive(Debug, Clone)]
     pub struct FftwInversePlan2d {
-        inner: Rc<InversePlanInner2d>,
+        inner: PlanBuffers<fftw_sys::fftw_complex, f64>,
     }
 
     impl crate::fft_backend::C2rPlan2d<f64> for FftwInversePlan2d {
         fn process(&mut self, input: &[Complex<f64>], output: &mut [f64]) -> SpectrogramResult<()> {
-            let p = &*self.inner;
-            if input.len() != p.in_len {
-                return Err(SpectrogramError::dimension_mismatch(p.in_len, input.len()));
+            let p = &self.inner;
+            if input.len() != p.input.len {
+                return Err(SpectrogramError::dimension_mismatch(
+                    p.input.len,
+                    input.len(),
+                ));
             }
-            let out_len = p.nrows * p.ncols;
-            if output.len() != out_len {
-                return Err(SpectrogramError::dimension_mismatch(out_len, output.len()));
+            if output.len() != p.output.len {
+                return Err(SpectrogramError::dimension_mismatch(
+                    p.output.len,
+                    output.len(),
+                ));
             }
 
             // SAFETY: lengths match the plan buffers (checked above); see `FftwPlan::process`.
             unsafe {
-                core::ptr::copy_nonoverlapping(input.as_ptr(), p.input.as_ptr(), p.in_len);
+                core::ptr::copy_nonoverlapping(input.as_ptr(), p.input.as_ptr(), p.input.len);
                 fftw_sys::fftw_execute_dft_c2r(p.plan.0, p.input.as_ptr(), p.output.as_ptr());
-                core::ptr::copy_nonoverlapping(p.output.as_ptr(), output.as_mut_ptr(), out_len);
+                core::ptr::copy_nonoverlapping(
+                    p.output.as_ptr(),
+                    output.as_mut_ptr(),
+                    p.output.len,
+                );
             }
-            let scale = 1.0 / out_len as f64;
+            let scale = 1.0 / p.output.len as f64;
             for x in output.iter_mut() {
                 *x *= scale;
             }
@@ -1649,11 +1656,20 @@ pub mod fftw_backend {
         type Plan = FftwInversePlan2d;
 
         fn plan_c2r_2d(&mut self, nrows: usize, ncols: usize) -> SpectrogramResult<Self::Plan> {
-            Ok(FftwInversePlan2d {
-                inner: Rc::new(Self::build_inverse_plan_2d(nrows, ncols)?),
-            })
+            Self::build_inverse_plan_2d(nrows, ncols)
         }
     }
+
+    // Every FFTW plan and the planner can move to another thread.
+    const _: () = {
+        const fn assert_send<T: Send>() {}
+        assert_send::<FftwPlanner>();
+        assert_send::<FftwPlan>();
+        assert_send::<FftwInversePlan>();
+        assert_send::<FftwC2cPlan>();
+        assert_send::<FftwPlan2d>();
+        assert_send::<FftwInversePlan2d>();
+    };
 
     // ── Sample implementation (fftw backend, f64 only) ────────────────────────
     //
@@ -1765,5 +1781,152 @@ mod tests_c2c {
         let mut buf = vec![Complex::new(0.0, 0.0); 7]; // wrong size
         assert!(plan.forward(&mut buf).is_err());
         assert!(plan.inverse(&mut buf).is_err());
+    }
+}
+
+#[cfg(all(test, feature = "fftw"))]
+mod tests_fftw_threads {
+    use super::fftw_backend::{
+        FftwC2cPlan, FftwInversePlan, FftwInversePlan2d, FftwPlan, FftwPlan2d, FftwPlanner,
+    };
+    use crate::fft_backend::{
+        C2rPlan, C2rPlan2d, C2rPlanner, C2rPlanner2d, R2cPlan, R2cPlan2d, R2cPlanner, R2cPlanner2d,
+        r2c_output_size, r2c_output_size_2d,
+    };
+    use num_complex::Complex;
+
+    const THREADS: usize = 4;
+    const RUNS: usize = 50;
+
+    const fn assert_send<T: Send>() {}
+
+    #[test]
+    fn fftw_plans_are_send() {
+        assert_send::<FftwPlanner>();
+        assert_send::<FftwPlan>();
+        assert_send::<FftwInversePlan>();
+        assert_send::<FftwC2cPlan>();
+        assert_send::<FftwPlan2d>();
+        assert_send::<FftwInversePlan2d>();
+    }
+
+    /// A different test signal for each thread.
+    fn signal(len: usize, seed: usize) -> Vec<f64> {
+        (0..len)
+            .map(|i| (seed as f64).mul_add(0.1, ((i * (seed + 1)) as f64 * 0.013).sin()))
+            .collect()
+    }
+
+    /// Run `run` on `THREADS` threads at once. Each thread gets its own plan
+    /// (`make_plan`, which shares one FFTW plan) and its own input, runs the plan
+    /// `RUNS` times, and must get the same result as a run on this thread.
+    fn check_threads<P: Send, R: PartialEq + std::fmt::Debug + Send>(
+        mut make_plan: impl FnMut() -> P,
+        run: impl Fn(&mut P, usize) -> R + Sync,
+    ) {
+        let mut reference = make_plan();
+        let expected: Vec<R> = (0..THREADS).map(|t| run(&mut reference, t)).collect();
+        let plans: Vec<P> = (0..THREADS).map(|_| make_plan()).collect();
+        let run = &run;
+        std::thread::scope(|s| {
+            let handles: Vec<_> = plans
+                .into_iter()
+                .enumerate()
+                .map(|(t, mut plan)| {
+                    s.spawn(move || (0..RUNS).map(|_| run(&mut plan, t)).collect::<Vec<R>>())
+                })
+                .collect();
+            for (t, h) in handles.into_iter().enumerate() {
+                for got in h.join().unwrap() {
+                    assert_eq!(got, expected[t], "thread {t}");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn fftw_r2c_and_c2r_plans_run_on_several_threads() {
+        let n = 1000;
+        let mut planner = FftwPlanner::new();
+        // Plans from the same planner share one cached FFTW plan.
+        check_threads(
+            || planner.plan_r2c(n).unwrap(),
+            |plan: &mut FftwPlan, t| {
+                let mut out = vec![Complex::new(0.0, 0.0); r2c_output_size(n)];
+                plan.process(&signal(n, t), &mut out).unwrap();
+                out
+            },
+        );
+        let mut planner = FftwPlanner::new();
+        check_threads(
+            || planner.plan_c2r(n).unwrap(),
+            |plan: &mut FftwInversePlan, t| {
+                let input: Vec<Complex<f64>> = signal(r2c_output_size(n), t)
+                    .into_iter()
+                    .map(|x| Complex::new(x, 0.0))
+                    .collect();
+                let mut out = vec![0.0; n];
+                plan.process(&input, &mut out).unwrap();
+                out
+            },
+        );
+    }
+
+    #[test]
+    fn fftw_cloned_plans_run_on_several_threads() {
+        let n = 512;
+        let original = FftwPlanner::new().plan_r2c(n).unwrap();
+        check_threads(
+            || original.clone(),
+            |plan: &mut FftwPlan, t| {
+                let mut out = vec![Complex::new(0.0, 0.0); r2c_output_size(n)];
+                plan.process(&signal(n, t), &mut out).unwrap();
+                out
+            },
+        );
+    }
+
+    #[test]
+    fn fftw_2d_plans_run_on_several_threads() {
+        let (rows, cols) = (24, 30);
+        let (out_rows, out_cols) = r2c_output_size_2d(rows, cols);
+        let forward = FftwPlanner::new().plan_r2c_2d(rows, cols).unwrap();
+        check_threads(
+            || forward.clone(),
+            |plan: &mut FftwPlan2d, t| {
+                let mut out = vec![Complex::new(0.0, 0.0); out_rows * out_cols];
+                plan.process(&signal(rows * cols, t), &mut out).unwrap();
+                out
+            },
+        );
+        let inverse = FftwPlanner::new().plan_c2r_2d(rows, cols).unwrap();
+        check_threads(
+            || inverse.clone(),
+            |plan: &mut FftwInversePlan2d, t| {
+                let input: Vec<Complex<f64>> = signal(out_rows * out_cols, t)
+                    .into_iter()
+                    .map(|x| Complex::new(x, 0.0))
+                    .collect();
+                let mut out = vec![0.0; rows * cols];
+                plan.process(&input, &mut out).unwrap();
+                out
+            },
+        );
+    }
+
+    #[test]
+    fn fftw_plan_moves_to_another_thread() {
+        let n = 256;
+        let mut plan = FftwPlanner::new().plan_r2c(n).unwrap();
+        let mut expected = vec![Complex::new(0.0, 0.0); r2c_output_size(n)];
+        plan.process(&signal(n, 0), &mut expected).unwrap();
+        let got = std::thread::spawn(move || {
+            let mut out = vec![Complex::new(0.0, 0.0); r2c_output_size(n)];
+            plan.process(&signal(n, 0), &mut out).unwrap();
+            out
+        })
+        .join()
+        .unwrap();
+        assert_eq!(got, expected);
     }
 }
