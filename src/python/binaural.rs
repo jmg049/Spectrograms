@@ -474,6 +474,13 @@ impl PyITDSpectrogramParams {
     /// -------
     /// ITDSpectrogramParams
     ///     Configured ITD spectrogram parameters
+    ///
+    /// Raises
+    /// ------
+    /// ValueError
+    ///     If the frequencies are not positive and finite, ``start_freq >= end_freq``,
+    ///     ``end_freq`` is above Nyquist, both frequencies round to the same STFT bin,
+    ///     ``start_freq`` rounds to bin 0 (0 Hz), or ``magphase_power`` is 0
     #[new]
     #[pyo3(signature = (spectrogram_params: "SpectrogramParams", start_freq: "float" = 50.0, end_freq: "float" = 620.0, magphase_power: "Optional[int]" = 1), text_signature = "(spectrogram_params: SpectrogramParams, start_freq: float = 50.0, end_freq: float = 620.0, magphase_power: Optional[int] = 1) -> ITDSpectrogramParams")]
     fn new(
@@ -481,16 +488,22 @@ impl PyITDSpectrogramParams {
         start_freq: Option<f64>,
         end_freq: Option<f64>,
         magphase_power: Option<usize>,
-    ) -> Self {
-        let inner = ITDSpectrogramParams {
-            spectrogram_params: spectrogram_params.into(),
-            start_freq: start_freq.unwrap_or(50.0),
-            end_freq: end_freq.unwrap_or(620.0),
-            magphase_power: magphase_power
-                .and_then(NonZeroUsize::new)
-                .unwrap_or_else(|| crate::nzu!(1)),
-        };
-        Self { inner }
+    ) -> PyResult<Self> {
+        let magphase_power = magphase_power
+            .map(|p| {
+                NonZeroUsize::new(p).ok_or_else(|| {
+                    pyo3::exceptions::PyValueError::new_err("magphase_power must be at least 1")
+                })
+            })
+            .transpose()?;
+        let inner = ITDSpectrogramParams::new(
+            spectrogram_params.into(),
+            start_freq.unwrap_or(50.0),
+            end_freq.unwrap_or(620.0),
+            magphase_power,
+        )
+        .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(format!("{e}")))?;
+        Ok(Self { inner })
     }
 
     /// Get the base spectrogram parameters.

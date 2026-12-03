@@ -6,6 +6,9 @@
 
 ### Fixed
 
+- **Binaural parameters** (`ITDSpectrogramParams`, `IPDSpectrogramParams`, `ILDSpectrogramParams`, `ILRSpectrogramParams`) now reject a frequency range that rounds to no STFT bins, such as 100 to 101 Hz with `n_fft` 512 at 16 kHz, and non-finite frequencies. `compute_itd_spectrogram`, `compute_ipd_spectrogram`, `compute_ild_spectrogram` and `compute_ilr_spectrogram` panicked on such a range; they now return `InvalidInput` for parameters that fail these checks (possible after deserialization).
+- **ITD with a start frequency that rounds to bin 0** divided by zero and filled the first row with infinities or `NaN`. `ITDSpectrogramParams::new` now rejects it; the start frequency must be at least half a bin width.
+- Python: `ITDSpectrogramParams` checks its arguments like the other binaural parameters and raises `ValueError`; `magphase_power=0` raises `ValueError` instead of becoming 1.
 - `python/tests/test_torch_convenience.py` is skipped, instead of failing to import, when PyTorch is not installed.
 - Python: `ChromaNorm` is exported, so `ChromaParams(norm=spectrograms.ChromaNorm.l1)` works. The `ChromaParams` signature and stub now show `norm: ChromaNorm | None = None`; `None` means `ChromaNorm.l2`.
 - Python: `__all__` lists every public name of the extension module (it was missing the log-Hz and CQT plans and functions, the 1D FFT functions, `MelNorm`, `compute_istft` and the DLPack constants) and no longer lists `ITDSpectrogramParams` twice.
@@ -14,6 +17,7 @@
 
 ### Added
 
+- Getters on the binaural parameters: `spectrogram_params()`, `start_freq()`, `end_freq()` and `bin_range()` on all four; `magphase_power()` on `ITDSpectrogramParams`; `wrapped()` on `IPDSpectrogramParams`. `bin_range()` returns the STFT rows the spectrogram covers.
 - `python/tests/test_stub.py` checks the type stub against the built module with `mypy.stubtest`, and checks that `__all__` covers the module. `mypy` is in the `dev` dependency group.
 - CI workflow (`.github/workflows/ci.yml`) for pushes to main and pull requests: rustfmt, Clippy across the realfft feature sets, Rust tests on Linux, macOS and Windows, rustdoc, and the Python tests on Python 3.10 and 3.14.
 

@@ -668,6 +668,9 @@ class ITDSpectrogramParams:
         :param start_freq: Minimum frequency in Hz for ITD analysis
         :param end_freq: Maximum frequency in Hz for ITD analysis
         :param magphase_power: Power to raise magnitude values when combining with phase
+        :raises ValueError: If a frequency is not positive and finite, ``start_freq >= end_freq``,
+            ``end_freq`` is above Nyquist, both frequencies round to the same STFT bin,
+            ``start_freq`` rounds to bin 0 (0 Hz), or ``magphase_power`` is 0
         """
         ...
         
@@ -1890,6 +1893,8 @@ class IPDSpectrogramParams:
         :param start_freq: Minimum frequency in Hz for IPD analysis
         :param end_freq: Maximum frequency in Hz for IPD analysis
         :param wrapped: Whether to wrap phase differences to [-π, π]
+        :raises ValueError: If a frequency is not positive and finite, ``start_freq >= end_freq``,
+            ``end_freq`` is above Nyquist, or both frequencies round to the same STFT bin
         """
         ...
 
@@ -2041,6 +2046,8 @@ class ILDSpectrogramParams:
         :param spectrogram_params: Base spectrogram parameters for STFT configuration
         :param start_freq: Minimum frequency in Hz for ILD analysis
         :param end_freq: Maximum frequency in Hz for ILD analysis
+        :raises ValueError: If a frequency is not positive and finite, ``start_freq >= end_freq``,
+            ``end_freq`` is above Nyquist, or both frequencies round to the same STFT bin
         """
         ...
 
@@ -2189,6 +2196,8 @@ class ILRSpectrogramParams:
         :param spectrogram_params: Base spectrogram parameters for STFT configuration
         :param start_freq: Minimum frequency in Hz for ILR analysis
         :param end_freq: Maximum frequency in Hz for ILR analysis
+        :raises ValueError: If a frequency is not positive and finite, ``start_freq >= end_freq``,
+            ``end_freq`` is above Nyquist, or both frequencies round to the same STFT bin
         """
         ...
 
