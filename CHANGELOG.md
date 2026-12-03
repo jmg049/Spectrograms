@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- `python/tests/test_torch_convenience.py` is skipped, instead of failing to import, when PyTorch is not installed.
 - Python: `ChromaNorm` is exported, so `ChromaParams(norm=spectrograms.ChromaNorm.l1)` works. The `ChromaParams` signature and stub now show `norm: ChromaNorm | None = None`; `None` means `ChromaNorm.l2`.
 - Python: `__all__` lists every public name of the extension module (it was missing the log-Hz and CQT plans and functions, the 1D FFT functions, `MelNorm`, `compute_istft` and the DLPack constants) and no longer lists `ITDSpectrogramParams` twice.
 - Python type stub: constructors are declared as `__new__`; `WindowType.make_*` and `__dlpack_device__` are static methods; `Spectrogram.__getitem__` takes a positional-only `key`; `__array__` defaults to `dtype=None`; `MelParams.norm`, the `MelNorm.Slaney`/`L1`/`L2` aliases and the DLPack constants are declared; extension classes are marked `@final`.
@@ -14,6 +15,7 @@
 ### Added
 
 - `python/tests/test_stub.py` checks the type stub against the built module with `mypy.stubtest`, and checks that `__all__` covers the module. `mypy` is in the `dev` dependency group.
+- CI workflow (`.github/workflows/ci.yml`) for pushes to main and pull requests: rustfmt, Clippy across the realfft feature sets, Rust tests on Linux, macOS and Windows, rustdoc, and the Python tests on Python 3.10 and 3.14.
 
 ## [2.2.1] - 2026-11-26
 

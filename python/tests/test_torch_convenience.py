@@ -113,7 +113,7 @@ class TestMetadataPreservation:
         assert np.array_equal(cpu_result.frequencies, result.frequencies)
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
+@pytest.mark.skipif(not (HAS_TORCH and torch.cuda.is_available()), reason="CUDA not available")
 class TestDeviceHandling:
     """Test device handling (GPU support)."""
 
@@ -232,7 +232,7 @@ class TestBatching:
         assert all("times" in m for m in metadata)
         assert all("params" in m for m in metadata)
 
-    @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
+    @pytest.mark.skipif(not (HAS_TORCH and torch.cuda.is_available()), reason="CUDA not available")
     def test_batch_cuda(self):
         """Test batching directly to CUDA."""
         specs = []
