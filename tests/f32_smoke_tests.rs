@@ -3,6 +3,9 @@
 //! The crate defaults to f64; these tests lock in that the same public entry
 //! points work when instantiated at `f32` (the precision the future no_std /
 //! embedded build will use).
+//!
+//! f32 needs the realfft backend, so these tests do not build under `fftw`.
+#![cfg(feature = "realfft")]
 
 use ndarray::Array2;
 use non_empty_slice::NonEmptyVec;

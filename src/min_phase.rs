@@ -46,7 +46,7 @@ const DEFAULT_OVERSAMPLE: usize = 8;
 /// use spectrograms::minimum_phase;
 ///
 /// // A 5-tap linear-phase (symmetric) low-pass prototype.
-/// let lin = [0.1f32, 0.2, 0.4, 0.2, 0.1];
+/// let lin = [0.1_f64, 0.2, 0.4, 0.2, 0.1];
 /// let mp = minimum_phase(&lin).unwrap();
 /// assert_eq!(mp.len(), lin.len());
 /// // Minimum-phase energy is front-loaded: first tap is the largest.
@@ -145,23 +145,26 @@ mod tests {
     use super::*;
     use num_complex::Complex;
 
+    fn to_f64<T: Sample>(v: T) -> f64 {
+        v.to_f64().unwrap()
+    }
+
     /// DFT magnitude of a real sequence at `k/n` cycles, evaluated directly.
-    fn mag_at(h: &[f32], n: usize, k: usize) -> f64 {
+    fn mag_at<T: Sample>(h: &[T], n: usize, k: usize) -> f64 {
         let mut acc = Complex::new(0.0f64, 0.0);
         let w = -2.0 * std::f64::consts::PI * k as f64 / n as f64;
         for (idx, &v) in h.iter().enumerate() {
-            acc += Complex::from_polar(f64::from(v), w * idx as f64);
+            acc += Complex::from_polar(to_f64(v), w * idx as f64);
         }
         acc.norm()
     }
 
-    #[test]
-    fn magnitude_response_is_preserved() {
+    fn check_magnitude_response_is_preserved<T: Sample>() {
         // Linear-phase (symmetric) windowed-sinc-ish low-pass prototype.
         let taps = 64;
         let fc = 0.15; // normalized cutoff
         let mid = f64::from(taps - 1) / 2.0;
-        let lin: Vec<f32> = (0..taps)
+        let lin: Vec<T> = (0..taps)
             .map(|k| {
                 let x = f64::from(k) - mid;
                 let sinc = if x.abs() < 1e-9 {
@@ -174,7 +177,7 @@ mod tests {
                     -(2.0 * std::f64::consts::PI * f64::from(k) / f64::from(taps - 1)).cos(),
                     0.5,
                 );
-                (sinc * w) as f32
+                T::from_f64(sinc * w)
             })
             .collect();
 
@@ -193,11 +196,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn energy_is_front_loaded() {
+    fn check_energy_is_front_loaded<T: Sample>() {
         let taps = 64;
         let mid = f64::from(taps - 1) / 2.0;
-        let lin: Vec<f32> = (0..taps)
+        let lin: Vec<T> = (0..taps)
             .map(|k| {
                 let x = f64::from(k) - mid;
                 let sinc = if x.abs() < 1e-9 {
@@ -205,16 +207,16 @@ mod tests {
                 } else {
                     (0.3 * std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x)
                 };
-                sinc as f32
+                T::from_f64(sinc)
             })
             .collect();
         let mp = minimum_phase(&lin).unwrap();
 
         // Centre of energy (group-delay proxy) must move earlier.
-        let centroid = |h: &[f32]| {
+        let centroid = |h: &[T]| {
             let (mut num, mut den) = (0.0f64, 0.0f64);
             for (i, &v) in h.iter().enumerate() {
-                let e = f64::from(v) * f64::from(v);
+                let e = to_f64(v) * to_f64(v);
                 num = (i as f64).mul_add(e, num);
                 den += e;
             }
@@ -226,5 +228,27 @@ mod tests {
             mp_c < lin_c * 0.5,
             "min-phase energy centroid {mp_c} should be well before linear-phase {lin_c}"
         );
+    }
+
+    #[test]
+    fn magnitude_response_is_preserved_f64() {
+        check_magnitude_response_is_preserved::<f64>();
+    }
+
+    #[cfg(feature = "realfft")] // f32 needs the realfft backend
+    #[test]
+    fn magnitude_response_is_preserved_f32() {
+        check_magnitude_response_is_preserved::<f32>();
+    }
+
+    #[test]
+    fn energy_is_front_loaded_f64() {
+        check_energy_is_front_loaded::<f64>();
+    }
+
+    #[cfg(feature = "realfft")] // f32 needs the realfft backend
+    #[test]
+    fn energy_is_front_loaded_f32() {
+        check_energy_is_front_loaded::<f32>();
     }
 }

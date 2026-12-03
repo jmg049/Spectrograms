@@ -794,11 +794,7 @@ impl SpectrogramPlanner {
         };
 
         #[cfg(feature = "fftw")]
-        let mut fft = {
-            use std::sync::Arc;
-            let plan = crate::FftwPlanner::build_plan(n_fft.get())?;
-            crate::FftwPlan::new(Arc::new(plan))
-        };
+        let mut fft = crate::FftwPlan::for_size(n_fft.get())?;
 
         // Apply window and compute FFT
         let mut windowed = vec![0.0; n_fft.get()];
@@ -5274,6 +5270,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "realfft")] // only used by the f32 test
     /// Build a Mel power-spectrogram plan natively at precision `T`.
     ///
     /// Mirrors `SpectrogramPlanner::mel_plan`, but is generic over the data
@@ -5303,6 +5300,7 @@ mod tests {
     /// The high-level Mel power pipeline must compute natively in `T`: an `f32`
     /// run must agree with the `f64` run within a small relative tolerance,
     /// proving the f32 data path is real (not f64-then-downcast).
+    #[cfg(feature = "realfft")] // f32 needs the realfft backend
     #[test]
     fn mel_power_f32_agrees_with_f64() {
         let sample_rate = 16_000.0;

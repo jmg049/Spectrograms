@@ -1922,6 +1922,7 @@ mod tests {
         assert_eq!(spec.data.nrows(), spec.frequencies().len().get());
     }
 
+    #[cfg(feature = "realfft")] // f32 needs the realfft backend
     #[test]
     fn itd_generic_f32_smoke() {
         let spec = run_itd::<f32>();
@@ -2057,6 +2058,7 @@ mod tests {
         assert_eq!(ilr.bin_range().unwrap(), 54..147);
     }
 
+    #[cfg(feature = "realfft")] // f32 needs the realfft backend
     #[test]
     fn itd_f32_approximates_f64() {
         // The f32 and f64 paths run the same algorithm; results should agree

@@ -129,3 +129,10 @@ harness = false
 [[bench]]
 name = "mdct_vs_vorbis"
 harness = false
+# Benchmarks f32, which only the realfft backend supports.
+required-features = ["realfft"]
+
+[[example]]
+name = "f32_spectrogram"
+# f32 needs the realfft backend.
+required-features = ["realfft"]

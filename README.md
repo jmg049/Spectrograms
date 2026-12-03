@@ -1199,8 +1199,9 @@ python python/examples/mel_spectrogram.py
 The Rust library requires exactly one FFT backend:
 
 - **`fftw`**: Uses FFTW for FFT computation
-  - Requires system FFTW library (`libfftw3-dev` on Ubuntu/Debian)
+  - Builds FFTW from bundled source by default, which needs a C compiler and `make` (on Windows it downloads a prebuilt FFTW)
   - Not pure Rust
+  - `f64` only: `f32` input needs the `realfft` backend
 
 - **`realfft`** (default): Pure-Rust FFT implementation
   - No system dependencies

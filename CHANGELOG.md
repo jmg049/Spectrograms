@@ -6,6 +6,9 @@
 
 ### Fixed
 
+- **The `fftw` feature** builds, passes Clippy and runs the tests. Tests, doc examples, the `f32_spectrogram` example and the `mdct_vs_vorbis` bench that use `f32` are limited to the `realfft` backend; the `minimum_phase` and `OverlapSaveConvolver` tests run in `f64` on both backends and in `f32` on `realfft`.
+- FFTW backend: plans and buffers are shared through `Rc` instead of `Arc`, since they hold raw pointers and were never `Send`. Destroying a plan takes the planner lock, because FFTW plan destruction is not thread-safe. Results are copied with slice copies instead of index loops.
+- README and crate docs: the `fftw` feature builds FFTW from bundled source rather than needing a system install, and supports `f64` only.
 - **Binaural parameters** (`ITDSpectrogramParams`, `IPDSpectrogramParams`, `ILDSpectrogramParams`, `ILRSpectrogramParams`) now reject a frequency range that rounds to no STFT bins, such as 100 to 101 Hz with `n_fft` 512 at 16 kHz, and non-finite frequencies. `compute_itd_spectrogram`, `compute_ipd_spectrogram`, `compute_ild_spectrogram` and `compute_ilr_spectrogram` panicked on such a range; they now return `InvalidInput` for parameters that fail these checks (possible after deserialization).
 - **ITD with a start frequency that rounds to bin 0** divided by zero and filled the first row with infinities or `NaN`. `ITDSpectrogramParams::new` now rejects it; the start frequency must be at least half a bin width.
 - Python: `ITDSpectrogramParams` checks its arguments like the other binaural parameters and raises `ValueError`; `magphase_power=0` raises `ValueError` instead of becoming 1.
@@ -17,6 +20,7 @@
 
 ### Added
 
+- CI job `fftw`: Clippy and Rust tests with `--no-default-features --features fftw,serde,rayon` on Linux.
 - Getters on the binaural parameters: `spectrogram_params()`, `start_freq()`, `end_freq()` and `bin_range()` on all four; `magphase_power()` on `ITDSpectrogramParams`; `wrapped()` on `IPDSpectrogramParams`. `bin_range()` returns the STFT rows the spectrogram covers.
 - `python/tests/test_stub.py` checks the type stub against the built module with `mypy.stubtest`, and checks that `__all__` covers the module. `mypy` is in the `dev` dependency group.
 - CI workflow (`.github/workflows/ci.yml`) for pushes to main and pull requests: rustfmt, Clippy across the realfft feature sets, Rust tests on Linux, macOS and Windows, rustdoc, and the Python tests on Python 3.10 and 3.14.
