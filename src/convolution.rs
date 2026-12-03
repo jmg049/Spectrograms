@@ -134,19 +134,22 @@ pub fn fft_deconvolve<T: Sample>(
 /// # Example
 ///
 /// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use spectrograms::OverlapSaveConvolver;
-/// use std::num::NonZeroUsize;
+/// use spectrograms::nzu;
 ///
 /// // A trivial 3-tap moving-average impulse response.
 /// let ir = [1.0_f64 / 3.0; 3];
-/// let block = NonZeroUsize::new(256).unwrap();
-/// let mut conv = OverlapSaveConvolver::new(&ir, block).unwrap();
+/// let block = nzu!(256);
+/// let mut conv = OverlapSaveConvolver::new(&ir, block)?;
 ///
 /// let input = vec![1.0_f64; 256];
 /// let mut output = vec![0.0_f64; 256];
-/// conv.process_block(&input, &mut output).unwrap();
+/// conv.process_block(&input, &mut output)?;
 /// // Steady-state output of a normalized 3-tap average of all-ones is ~1.0.
 /// assert!((output[100] - 1.0).abs() < 1e-5);
+/// # Ok(())
+/// # }
 /// ```
 pub struct OverlapSaveConvolver<T: Sample = f64> {
     block: usize,

@@ -12,11 +12,15 @@ use spectrograms::{
 use std::f64::consts::PI;
 use std::time::Instant;
 
-fn generate_sine(frequency: f64, sample_rate: f64, duration: f64) -> NonEmptyVec<f64> {
+fn generate_sine(
+    frequency: f64,
+    sample_rate: f64,
+    duration: f64,
+) -> Result<NonEmptyVec<f64>, Box<dyn std::error::Error>> {
     let v = (0..(duration * sample_rate) as usize)
         .map(|i| (2.0 * PI * frequency * i as f64 / sample_rate).sin())
         .collect();
-    NonEmptyVec::new(v).unwrap()
+    Ok(NonEmptyVec::new(v)?)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let signals: Vec<NonEmptyVec<f64>> = frequencies
         .iter()
         .map(|&freq| generate_sine(freq, sample_rate, duration))
-        .collect();
+        .collect::<Result<_, _>>()?;
 
     println!("Generated {} signals", signals.len());
 

@@ -782,7 +782,7 @@ impl SpectrogramPlanner {
             )));
         }
 
-        let window_samples = make_window::<f64>(window, n_fft);
+        let window_samples = try_make_window::<f64>(window, n_fft)?;
         let out_len = r2c_output_size(n_fft.get());
 
         // Create FFT plan
@@ -1203,7 +1203,7 @@ impl<T: Sample> StftPlan<T> {
         let hop_size = stft.hop_size();
         let centre = stft.centre();
 
-        let window = make_window(stft.window(), n_fft);
+        let window = try_make_window(stft.window(), n_fft)?;
 
         let out_len = r2c_output_size(n_fft.get());
         let out_len = NonZeroUsize::new(out_len)
@@ -2125,47 +2125,110 @@ fn build_time_axis_seconds(params: &SpectrogramParams, n_frames: NonZeroUsize) -
     unsafe { NonEmptyVec::new_unchecked(times) }
 }
 
-/// Generate window function samples.
+/// Generate window function samples, returning an error for a custom window of the wrong size.
 ///
-/// Supports various window types including Rectangular, Hanning, Hamming, Blackman, Kaiser, and Gaussian.
+/// Supports Rectangular, Hanning, Hamming, Blackman, Kaiser, Gaussian and custom windows.
 ///
 /// # Arguments
 ///
 /// * `window` - The type of window function to generate.
 /// * `n_fft` - The size of the FFT, which determines the length of the window.
 ///
-/// # Returns
+/// # Errors
 ///
-/// A `NonEmptyVec<f64>` containing the window function samples.
+/// Returns [`SpectrogramError::InvalidInput`] if `window` is a custom window whose
+/// size or coefficient count does not match `n_fft`.
 ///
-/// # Panics
+/// # Examples
 ///
-/// Panics if a custom window is provided with a size that does not match `n_fft`.
+/// ```
+/// use spectrograms::{WindowType, nzu, try_make_window};
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let hann = try_make_window::<f64>(WindowType::Hanning, nzu!(512))?;
+/// assert_eq!(hann.len().get(), 512);
+///
+/// let custom = WindowType::custom(vec![1.0; 4])?;
+/// assert!(try_make_window::<f64>(custom, nzu!(512)).is_err());
+/// # Ok(())
+/// # }
+/// ```
 #[inline]
-#[must_use]
-pub fn make_window<T: Sample>(window: WindowType, n_fft: NonZeroUsize) -> NonEmptyVec<T> {
+pub fn try_make_window<T: Sample>(
+    window: WindowType,
+    n_fft: NonZeroUsize,
+) -> SpectrogramResult<NonEmptyVec<T>> {
+    let builtin = match window {
+        WindowType::Rectangular => BuiltinWindow::Rectangular,
+        WindowType::Hanning => BuiltinWindow::Hanning,
+        WindowType::Hamming => BuiltinWindow::Hamming,
+        WindowType::Blackman => BuiltinWindow::Blackman,
+        WindowType::Kaiser { beta } => BuiltinWindow::Kaiser { beta },
+        WindowType::Gaussian { std } => BuiltinWindow::Gaussian { std },
+        WindowType::Custom { coefficients, size } => {
+            let n = n_fft.get();
+            if size.get() != n || coefficients.len() != n {
+                return Err(SpectrogramError::invalid_input(format!(
+                    "Custom window size mismatch: the window has size {} and {} coefficients, \
+                     but n_fft is {n}. Custom windows must be computed for the exact FFT size.",
+                    size.get(),
+                    coefficients.len()
+                )));
+            }
+            let w: Vec<T> = coefficients.iter().copied().map(T::from_f64).collect();
+            // safety: w has n_fft > 0 entries
+            return Ok(unsafe { NonEmptyVec::new_unchecked(w) });
+        }
+    };
+    Ok(builtin_window(builtin, n_fft))
+}
+
+/// The window types whose samples are computed rather than supplied.
+#[derive(Debug, Clone, Copy)]
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "plain `pub` would be re-exported by `pub use spectrogram::*` in lib.rs"
+)]
+pub(crate) enum BuiltinWindow {
+    Rectangular,
+    Hanning,
+    Hamming,
+    Blackman,
+    Kaiser { beta: f64 },
+    Gaussian { std: f64 },
+}
+
+/// Generate the samples of a computed window type, which cannot fail.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "plain `pub` would be re-exported by `pub use spectrogram::*` in lib.rs"
+)]
+pub(crate) fn builtin_window<T: Sample>(
+    window: BuiltinWindow,
+    n_fft: NonZeroUsize,
+) -> NonEmptyVec<T> {
     let n_fft = n_fft.get();
     let mut w = vec![0.0; n_fft];
 
     match window {
-        WindowType::Rectangular => {
+        BuiltinWindow::Rectangular => {
             w.fill(1.0);
         }
-        WindowType::Hanning => {
+        BuiltinWindow::Hanning => {
             // Hann: 0.5 - 0.5*cos(2πn/(N-1))
             let n1 = (n_fft - 1) as f64;
             for (n, v) in w.iter_mut().enumerate() {
                 *v = 0.5f64.mul_add(-(2.0 * std::f64::consts::PI * (n as f64) / n1).cos(), 0.5);
             }
         }
-        WindowType::Hamming => {
+        BuiltinWindow::Hamming => {
             // Hamming: 0.54 - 0.46*cos(2πn/(N-1))
             let n1 = (n_fft - 1) as f64;
             for (n, v) in w.iter_mut().enumerate() {
                 *v = 0.46f64.mul_add(-(2.0 * std::f64::consts::PI * (n as f64) / n1).cos(), 0.54);
             }
         }
-        WindowType::Blackman => {
+        BuiltinWindow::Blackman => {
             // Blackman: 0.42 - 0.5*cos(2πn/(N-1)) + 0.08*cos(4πn/(N-1))
             let n1 = (n_fft - 1) as f64;
             for (n, v) in w.iter_mut().enumerate() {
@@ -2173,7 +2236,7 @@ pub fn make_window<T: Sample>(window: WindowType, n_fft: NonZeroUsize) -> NonEmp
                 *v = 0.08f64.mul_add((2.0 * a).cos(), 0.5f64.mul_add(-a.cos(), 0.42));
             }
         }
-        WindowType::Kaiser { beta } => {
+        BuiltinWindow::Kaiser { beta } => {
             if n_fft == 1 {
                 w[0] = 1.0;
             } else {
@@ -2197,22 +2260,12 @@ pub fn make_window<T: Sample>(window: WindowType, n_fft: NonZeroUsize) -> NonEmp
                 }
             }
         }
-        WindowType::Gaussian { std } => (0..n_fft).for_each(|i| {
+        BuiltinWindow::Gaussian { std } => (0..n_fft).for_each(|i| {
             let n = i as f64;
             let center: f64 = (n_fft - 1) as f64 / 2.0;
             let exponent: f64 = -0.5 * ((n - center) / std).powi(2);
             w[i] = exponent.exp();
         }),
-        WindowType::Custom { coefficients, size } => {
-            assert!(
-                size.get() == n_fft,
-                "Custom window size mismatch: expected {}, got {}. \
-                 Custom windows must be pre-computed with the exact FFT size.",
-                n_fft,
-                size.get()
-            );
-            w.copy_from_slice(&coefficients);
-        }
     }
 
     // Coefficients are computed in f64 above, then mapped to the requested scalar.
@@ -2836,13 +2889,13 @@ where
     /// use spectrograms::*;
     /// use non_empty_slice::non_empty_vec;
     ///
-    /// # fn example() -> SpectrogramResult<()> {
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// // Create a simple test signal
     /// let sample_rate = 16000.0;
     /// let samples_vec: Vec<f64> = (0..16000).map(|i| {
     ///     (2.0 * std::f64::consts::PI * 440.0 * i as f64 / sample_rate).sin()
     /// }).collect();
-    /// let samples = non_empty_slice::NonEmptyVec::new(samples_vec).unwrap();
+    /// let samples = non_empty_slice::NonEmptyVec::new(samples_vec)?;
     ///
     /// // Set up parameters
     /// let stft = StftParams::new(nzu!(512), nzu!(256), WindowType::Hanning, true)?;
@@ -2902,13 +2955,13 @@ where
     /// use spectrograms::*;
     /// use non_empty_slice::non_empty_vec;
     ///
-    /// # fn example() -> SpectrogramResult<()> {
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// // Create a simple test signal
     /// let sample_rate = 16000.0;
     /// let samples_vec: Vec<f64> = (0..16000).map(|i| {
     ///     (2.0 * std::f64::consts::PI * 440.0 * i as f64 / sample_rate).sin()
     /// }).collect();
-    /// let samples = non_empty_slice::NonEmptyVec::new(samples_vec).unwrap();
+    /// let samples = non_empty_slice::NonEmptyVec::new(samples_vec)?;
     ///
     /// // Set up parameters
     /// let stft = StftParams::new(nzu!(512), nzu!(256), WindowType::Hanning, true)?;
@@ -3444,7 +3497,7 @@ impl StftParams {
     ///
     /// Returns an error if:
     /// - `hop_size` > `n_fft`
-    /// - Custom window size doesn't match `n_fft`
+    /// - Custom window size or coefficient count doesn't match `n_fft`
     ///
     /// # Returns
     ///
@@ -3461,11 +3514,13 @@ impl StftParams {
         }
 
         // Validate custom window size matches n_fft
-        if let WindowType::Custom { size, .. } = &window {
-            if size.get() != n_fft.get() {
+        if let WindowType::Custom { coefficients, size } = &window {
+            let n = n_fft.get();
+            if size.get() != n || coefficients.len() != n {
                 return Err(SpectrogramError::invalid_input(format!(
-                    "Custom window size ({}) must match n_fft ({})",
+                    "Custom window size ({}) and coefficient count ({}) must match n_fft ({})",
                     size.get(),
+                    coefficients.len(),
                     n_fft.get()
                 )));
             }
@@ -3855,7 +3910,7 @@ impl MelParams {
         self.norm
     }
 
-    /// Create standard mel filterbank parameters.
+    /// Create standard mel filterbank parameters, returning an error for a bad sample rate.
     ///
     /// Uses 128 mel bands from 0 Hz to the Nyquist frequency.
     ///
@@ -3863,19 +3918,34 @@ impl MelParams {
     ///
     /// * `sample_rate` - Sample rate in Hz (used to determine `f_max`)
     ///
-    /// # Returns
+    /// # Errors
     ///
-    /// A `MelParams` instance with standard settings.
+    /// Returns [`SpectrogramError::InvalidInput`] if `sample_rate` is not a finite
+    /// number greater than 0.
     ///
-    /// # Panics
+    /// # Examples
     ///
-    /// Panics if `sample_rate` is not greater than 0.
+    /// ```
+    /// use spectrograms::MelParams;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let mel = MelParams::try_standard(16000.0)?;
+    /// assert_eq!(mel.n_mels().get(), 128);
+    /// assert_eq!(mel.f_max(), 8000.0);
+    ///
+    /// assert!(MelParams::try_standard(0.0).is_err());
+    /// # Ok(())
+    /// # }
+    /// ```
     #[inline]
-    #[must_use]
-    pub const fn standard(sample_rate: f64) -> Self {
-        assert!(sample_rate > 0.0);
-        // safety: parameters are known to be valid
-        unsafe { Self::new_unchecked(nzu!(128), 0.0, sample_rate / 2.0) }
+    pub fn try_standard(sample_rate: f64) -> SpectrogramResult<Self> {
+        if !(sample_rate > 0.0 && sample_rate.is_finite()) {
+            return Err(SpectrogramError::invalid_input(format!(
+                "sample_rate must be a finite number greater than 0, got {sample_rate}"
+            )));
+        }
+        // safety: f_min is 0 and f_max is a finite positive number
+        Ok(unsafe { Self::new_unchecked(nzu!(128), 0.0, sample_rate / 2.0) })
     }
 
     /// Create mel filterbank parameters optimized for speech.
@@ -3994,14 +4064,53 @@ impl LogHzParams {
     ///
     /// Uses 128 log bins from 20 Hz to the Nyquist frequency.
     ///
+    /// `sample_rate` is not checked: a sample rate of 40 Hz or less gives a range
+    /// with `f_max <= f_min`. Use [`LogHzParams::try_standard`] to get an error instead.
+    ///
     /// # Arguments
     ///
     /// * `sample_rate` - Sample rate in Hz (used to determine `f_max`)
     #[inline]
     #[must_use]
     pub fn standard(sample_rate: f64) -> Self {
-        // safety: parameters are known to be valid
+        // safety: valid for any sample rate above 40 Hz; see the doc comment
         unsafe { Self::new_unchecked(nzu!(128), 20.0, sample_rate / 2.0) }
+    }
+
+    /// Create standard logarithmic frequency parameters, returning an error for a bad
+    /// sample rate.
+    ///
+    /// Uses 128 log bins from 20 Hz to the Nyquist frequency.
+    ///
+    /// # Arguments
+    ///
+    /// * `sample_rate` - Sample rate in Hz (used to determine `f_max`)
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SpectrogramError::InvalidInput`] if `sample_rate` is not finite or
+    /// its Nyquist frequency is not above 20 Hz.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use spectrograms::LogHzParams;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let loghz = LogHzParams::try_standard(16000.0)?;
+    /// assert_eq!(loghz.f_max(), 8000.0);
+    /// assert!(LogHzParams::try_standard(40.0).is_err());
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[inline]
+    pub fn try_standard(sample_rate: f64) -> SpectrogramResult<Self> {
+        if !sample_rate.is_finite() {
+            return Err(SpectrogramError::invalid_input(format!(
+                "sample_rate must be finite, got {sample_rate}"
+            )));
+        }
+        Self::new(nzu!(128), 20.0, sample_rate / 2.0)
     }
 
     /// Create logarithmic frequency parameters optimized for music.
@@ -4619,7 +4728,7 @@ pub fn power_spectrum<T: Sample>(
     windowed[..samples.len().get()].copy_from_slice(samples);
 
     if let Some(win_type) = window {
-        let window_samples = make_window::<T>(win_type, n_fft);
+        let window_samples = try_make_window::<T>(win_type, n_fft)?;
         for i in 0..n_fft.get() {
             windowed[i] *= window_samples[i];
         }
@@ -4770,8 +4879,8 @@ pub fn stft<T: Sample>(
 /// // Forward FFT
 /// let signal = non_empty_vec![1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0, 0.0];
 /// let spectrum = fft(&signal, nzu!(8))?;
-/// let slice = spectrum.as_slice().unwrap();
-/// let spectrum_slice = NonEmptySlice::new(slice).unwrap();
+/// let slice = spectrum.as_slice().ok_or("spectrum is not contiguous")?;
+/// let spectrum_slice = NonEmptySlice::new(slice).ok_or("spectrum is empty")?;
 /// // Inverse FFT
 /// let reconstructed = irfft(spectrum_slice, nzu!(8))?;
 ///
@@ -4874,7 +4983,7 @@ pub fn istft<T: Sample>(
     let mut ifft = T::plan_c2r(n_fft.get())?;
 
     // Generate window
-    let window_samples = make_window::<T>(window, n_fft);
+    let window_samples = try_make_window::<T>(window, n_fft)?;
     let n_fft = n_fft.get();
     let hop_size = hop_size.get();
     // Calculate output length
@@ -5096,7 +5205,8 @@ impl FftPlanner {
     /// let spectrum = planner.fft(&signal, nzu!(512))?;
     ///
     /// // Inverse FFT
-    /// let spectrum_slice = NonEmptySlice::new(spectrum.as_slice().unwrap()).unwrap();
+    /// let slice = spectrum.as_slice().ok_or("spectrum is not contiguous")?;
+    /// let spectrum_slice = NonEmptySlice::new(slice).ok_or("spectrum is empty")?;
     /// let reconstructed = planner.irfft(spectrum_slice, nzu!(512))?;
     ///
     /// assert_eq!(reconstructed.len(), nzu!(512));
@@ -5171,7 +5281,7 @@ impl FftPlanner {
         let mut windowed = vec![0.0; n_fft.get()];
         windowed[..samples.len().get()].copy_from_slice(samples);
         if let Some(win_type) = window {
-            let window_samples = make_window::<f64>(win_type, n_fft);
+            let window_samples = try_make_window::<f64>(win_type, n_fft)?;
             for i in 0..n_fft.get() {
                 windowed[i] *= window_samples[i];
             }

@@ -2,13 +2,17 @@
 //!
 //! Run with: cargo bench --bench image_ops_benchmarks --no-default-features --features realfft
 
+#[macro_use]
+mod common;
+
+use common::BenchResult;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use ndarray::Array2;
 use spectrograms::{image_ops::*, nzu};
 use std::hint::black_box;
 
 /// Benchmark Gaussian kernel generation
-fn bench_gaussian_kernel(c: &mut Criterion) {
+fn bench_gaussian_kernel(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("gaussian_kernel_2d");
 
     let sizes = vec![
@@ -28,18 +32,19 @@ fn bench_gaussian_kernel(c: &mut Criterion) {
             &(size, sigma),
             |b, &(s, sig)| {
                 b.iter(|| {
-                    let result = gaussian_kernel_2d::<f64>(black_box(s), black_box(sig)).unwrap();
-                    black_box(result);
+                    let result = gaussian_kernel_2d::<f64>(black_box(s), black_box(sig));
+                    let _ = black_box(result);
                 });
             },
         );
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark FFT-based convolution with different kernel sizes
-fn bench_convolve_fft_kernel_sizes(c: &mut Criterion) {
+fn bench_convolve_fft_kernel_sizes(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("convolve_fft_kernel_sizes");
 
     let image_size = 256;
@@ -58,7 +63,7 @@ fn bench_convolve_fft_kernel_sizes(c: &mut Criterion) {
     ];
 
     for (kernel_size, label) in kernel_sizes {
-        let kernel = gaussian_kernel_2d::<f64>(kernel_size, 2.0).unwrap();
+        let kernel = gaussian_kernel_2d::<f64>(kernel_size, 2.0)?;
 
         group.throughput(Throughput::Elements((image_size * image_size) as u64));
 
@@ -67,22 +72,22 @@ fn bench_convolve_fft_kernel_sizes(c: &mut Criterion) {
             &(&image, &kernel),
             |b, &(img, kern)| {
                 b.iter(|| {
-                    let result =
-                        convolve_fft(black_box(&img.view()), black_box(&kern.view())).unwrap();
-                    black_box(result);
+                    let result = convolve_fft(black_box(&img.view()), black_box(&kern.view()));
+                    let _ = black_box(result);
                 });
             },
         );
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark FFT-based convolution at different image sizes
-fn bench_convolve_fft_image_sizes(c: &mut Criterion) {
+fn bench_convolve_fft_image_sizes(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("convolve_fft_image_sizes");
 
-    let kernel = gaussian_kernel_2d::<f64>(nzu!(9), 2.0).unwrap();
+    let kernel = gaussian_kernel_2d::<f64>(nzu!(9), 2.0)?;
 
     let sizes = vec![
         (64, "64x64"),
@@ -103,19 +108,19 @@ fn bench_convolve_fft_image_sizes(c: &mut Criterion) {
             &(&image, &kernel),
             |b, &(img, kern)| {
                 b.iter(|| {
-                    let result =
-                        convolve_fft(black_box(&img.view()), black_box(&kern.view())).unwrap();
-                    black_box(result);
+                    let result = convolve_fft(black_box(&img.view()), black_box(&kern.view()));
+                    let _ = black_box(result);
                 });
             },
         );
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark low-pass filtering
-fn bench_lowpass_filter(c: &mut Criterion) {
+fn bench_lowpass_filter(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("lowpass_filter");
 
     let sizes = vec![(128, "128x128"), (256, "256x256"), (512, "512x512")];
@@ -131,17 +136,18 @@ fn bench_lowpass_filter(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::from_parameter(label), &image, |b, img| {
             b.iter(|| {
-                let result = lowpass_filter(black_box(&img.view()), cutoff).unwrap();
-                black_box(result);
+                let result = lowpass_filter(black_box(&img.view()), cutoff);
+                let _ = black_box(result);
             });
         });
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark high-pass filtering
-fn bench_highpass_filter(c: &mut Criterion) {
+fn bench_highpass_filter(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("highpass_filter");
 
     let sizes = vec![(128, "128x128"), (256, "256x256"), (512, "512x512")];
@@ -157,17 +163,18 @@ fn bench_highpass_filter(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::from_parameter(label), &image, |b, img| {
             b.iter(|| {
-                let result = highpass_filter(black_box(&img.view()), cutoff).unwrap();
-                black_box(result);
+                let result = highpass_filter(black_box(&img.view()), cutoff);
+                let _ = black_box(result);
             });
         });
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark band-pass filtering
-fn bench_bandpass_filter(c: &mut Criterion) {
+fn bench_bandpass_filter(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("bandpass_filter");
 
     let sizes = vec![(128, "128x128"), (256, "256x256"), (512, "512x512")];
@@ -184,18 +191,18 @@ fn bench_bandpass_filter(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::from_parameter(label), &image, |b, img| {
             b.iter(|| {
-                let result =
-                    bandpass_filter(black_box(&img.view()), low_cutoff, high_cutoff).unwrap();
-                black_box(result);
+                let result = bandpass_filter(black_box(&img.view()), low_cutoff, high_cutoff);
+                let _ = black_box(result);
             });
         });
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark edge detection
-fn bench_detect_edges_fft(c: &mut Criterion) {
+fn bench_detect_edges_fft(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("detect_edges_fft");
 
     let sizes = vec![(128, "128x128"), (256, "256x256"), (512, "512x512")];
@@ -213,17 +220,18 @@ fn bench_detect_edges_fft(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::from_parameter(label), &image, |b, img| {
             b.iter(|| {
-                let result = detect_edges_fft(black_box(&img.view())).unwrap();
-                black_box(result);
+                let result = detect_edges_fft(black_box(&img.view()));
+                let _ = black_box(result);
             });
         });
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark image sharpening
-fn bench_sharpen_fft(c: &mut Criterion) {
+fn bench_sharpen_fft(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("sharpen_fft");
 
     let sizes = vec![(128, "128x128"), (256, "256x256"), (512, "512x512")];
@@ -239,17 +247,18 @@ fn bench_sharpen_fft(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::from_parameter(label), &image, |b, img| {
             b.iter(|| {
-                let result = sharpen_fft(black_box(&img.view()), amount).unwrap();
-                black_box(result);
+                let result = sharpen_fft(black_box(&img.view()), amount);
+                let _ = black_box(result);
             });
         });
     }
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark complete image processing pipeline
-fn bench_processing_pipeline(c: &mut Criterion) {
+fn bench_processing_pipeline(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("processing_pipeline");
 
     let size = 256;
@@ -263,23 +272,24 @@ fn bench_processing_pipeline(c: &mut Criterion) {
     group.bench_function("denoise_detect_sharpen", |b| {
         b.iter(|| {
             // Step 1: Denoise with low-pass
-            let denoised = lowpass_filter(black_box(&image.view()), 0.4).unwrap();
+            let denoised = lowpass_filter(black_box(&image.view()), 0.4);
 
             // Step 2: Detect edges
-            let edges = detect_edges_fft(black_box(&denoised.view())).unwrap();
+            let edges = denoised.and_then(|denoised| detect_edges_fft(black_box(&denoised.view())));
 
             // Step 3: Sharpen original
-            let sharpened = sharpen_fft(black_box(&image.view()), 1.0).unwrap();
+            let sharpened = sharpen_fft(black_box(&image.view()), 1.0);
 
-            black_box((edges, sharpened));
+            let _ = black_box((edges, sharpened));
         });
     });
 
     group.finish();
+    Ok(())
 }
 
 /// Benchmark different cutoff values for low-pass filter
-fn bench_lowpass_cutoffs(c: &mut Criterion) {
+fn bench_lowpass_cutoffs(c: &mut Criterion) -> BenchResult {
     let mut group = c.benchmark_group("lowpass_filter_cutoffs");
 
     let image = Array2::<f64>::from_shape_fn((256, 256), |(i, j)| {
@@ -294,18 +304,18 @@ fn bench_lowpass_cutoffs(c: &mut Criterion) {
             &cutoff,
             |b, &c| {
                 b.iter(|| {
-                    let result = lowpass_filter(black_box(&image.view()), c).unwrap();
-                    black_box(result);
+                    let result = lowpass_filter(black_box(&image.view()), c);
+                    let _ = black_box(result);
                 });
             },
         );
     }
 
     group.finish();
+    Ok(())
 }
 
-criterion_group!(
-    benches,
+fallible_benches!(
     bench_gaussian_kernel,
     bench_convolve_fft_kernel_sizes,
     bench_convolve_fft_image_sizes,
@@ -316,5 +326,19 @@ criterion_group!(
     bench_sharpen_fft,
     bench_processing_pipeline,
     bench_lowpass_cutoffs,
+);
+
+criterion_group!(
+    benches,
+    fallible::bench_gaussian_kernel,
+    fallible::bench_convolve_fft_kernel_sizes,
+    fallible::bench_convolve_fft_image_sizes,
+    fallible::bench_lowpass_filter,
+    fallible::bench_highpass_filter,
+    fallible::bench_bandpass_filter,
+    fallible::bench_detect_edges_fft,
+    fallible::bench_sharpen_fft,
+    fallible::bench_processing_pipeline,
+    fallible::bench_lowpass_cutoffs,
 );
 criterion_main!(benches);

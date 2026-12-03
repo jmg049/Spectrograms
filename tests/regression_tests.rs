@@ -1,4 +1,10 @@
 //! Regression tests for numerical bugs, each checked against an independent reference.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
 use ndarray::Array2;
 use non_empty_slice::NonEmptyVec;
 use spectrograms::image_ops::{bandpass_filter, highpass_filter, lowpass_filter};
@@ -89,7 +95,7 @@ fn kaiser_window_matches_the_bessel_series_definition() {
         sum
     }
     for beta in [2.0, 5.0, 8.0, 14.0] {
-        let w = make_window::<f64>(WindowType::Kaiser { beta }, nzu!(512));
+        let w = try_make_window::<f64>(WindowType::Kaiser { beta }, nzu!(512)).unwrap();
         for (n, &got) in w.iter().enumerate() {
             let r = 2.0 * n as f64 / 511.0 - 1.0;
             let want = i0(beta * (1.0 - r * r).max(0.0).sqrt()) / i0(beta);
@@ -130,4 +136,36 @@ fn cqt_frames_are_centred_on_their_timestamps() {
             "bin {bin}: click at {want:.4} s seen at {mean:.4} s"
         );
     }
+}
+
+/// A custom window whose `size` field disagrees with its coefficient count.
+fn mismatched_custom_window() -> WindowType {
+    WindowType::Custom {
+        coefficients: std::sync::Arc::new(vec![1.0; 4]),
+        size: nzu!(8),
+    }
+}
+
+#[test]
+fn stft_params_reject_custom_window_with_wrong_coefficient_count() {
+    let err = StftParams::new(nzu!(8), nzu!(4), mismatched_custom_window(), false);
+    assert!(err.is_err(), "4 coefficients cannot window 8-sample frames");
+}
+
+#[test]
+fn try_make_window_rejects_custom_window_of_wrong_size() {
+    assert!(try_make_window::<f64>(mismatched_custom_window(), nzu!(8)).is_err());
+    let w = WindowType::custom(vec![1.0; 4]).unwrap();
+    assert!(try_make_window::<f64>(w.clone(), nzu!(8)).is_err());
+    assert_eq!(try_make_window::<f64>(w, nzu!(4)).unwrap().len().get(), 4);
+    let hann = try_make_window::<f64>(WindowType::Hanning, nzu!(16)).unwrap();
+    assert_eq!(hann.len().get(), 16);
+}
+
+#[test]
+fn mdct_returns_error_for_custom_window_of_wrong_size() {
+    let mut params = MdctParams::sine_window(nzu!(8)).unwrap();
+    params.window = WindowType::custom(vec![1.0; 4]).unwrap();
+    let samples = NonEmptyVec::new(vec![0.0_f64; 32]).unwrap();
+    assert!(mdct(&samples, &params).is_err());
 }

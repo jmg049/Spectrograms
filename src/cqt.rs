@@ -357,7 +357,7 @@ impl CqtKernel {
                 kernel_length,
                 sample_rate,
                 params.window.clone(),
-            );
+            )?;
 
             // Apply sparsity threshold
             Self::apply_sparsity_threshold(&mut kernel, params.sparsity_threshold);
@@ -396,11 +396,11 @@ impl CqtKernel {
         kernel_length: NonZeroUsize,
         sample_rate: f64,
         window_type: WindowType,
-    ) -> NonEmptyVec<Complex<f64>> {
+    ) -> SpectrogramResult<NonEmptyVec<Complex<f64>>> {
         let mut kernel = Vec::with_capacity(kernel_length.get());
 
         // Generate window coefficients
-        let window = crate::spectrogram::make_window::<f64>(window_type, kernel_length);
+        let window = crate::spectrogram::try_make_window::<f64>(window_type, kernel_length)?;
 
         // Generate complex exponential kernel
         for (n, w) in window.iter().enumerate().take(kernel_length.get()) {
@@ -416,7 +416,7 @@ impl CqtKernel {
             kernel.push(windowed);
         }
         // safety: kernel is non-empty since kernel_length > 0
-        unsafe { NonEmptyVec::new_unchecked(kernel) }
+        Ok(unsafe { NonEmptyVec::new_unchecked(kernel) })
     }
 
     /// Apply sparsity threshold to reduce kernel size.

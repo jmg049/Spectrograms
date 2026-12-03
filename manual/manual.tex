@@ -531,8 +531,9 @@ the generic signature
 
 \begin{lstlisting}[caption={Generic make-window constructor signature}]
 
-pub fn make_window<T: Sample>(window: WindowType,
-                              n_fft: NonZeroUsize) -> NonEmptyVec<T>
+pub fn try_make_window<T: Sample>(window: WindowType,
+                                  n_fft: NonZeroUsize)
+    -> SpectrogramResult<NonEmptyVec<T>>
 \end{lstlisting}
 
 \noindent and the numeric literals (e.g.\ \code{0.5}, \code{0.54}) are
@@ -1833,7 +1834,7 @@ fn generate_kernel_bin(center_freq: f64, kernel_length: usize,
     let mut kernel = Vec::with_capacity(kernel_length);
 
     // Generate window
-    let window = make_window(window_type, kernel_length)?;
+    let window = try_make_window(window_type, kernel_length)?;
 
     // Generate complex exponential kernel
     for (n, w) in window.iter().enumerate() {
@@ -2430,11 +2431,10 @@ implementation, and returns only the bins spanning
 
 \begin{lstlisting}[caption={Computing ITD spectrogram from stereo channels}]
 
-use spectrograms::{ITDSpectrogramParams, compute_itd_spectrogram};
-use std::num::NonZeroUsize;
+use spectrograms::{ITDSpectrogramParams, compute_itd_spectrogram, nzu};
 
-let n_fft = NonZeroUsize::new(4096).unwrap();
-let hop   = NonZeroUsize::new(2048).unwrap();
+let n_fft = nzu!(4096);
+let hop   = nzu!(2048);
 let params = ITDSpectrogramParams::new(50.0, 620.0, n_fft, hop)?;
 // start_freq=50 Hz, end_freq=620 Hz
 
@@ -2622,11 +2622,10 @@ the half-sparse $2N$-point DFT into even- and odd-indexed subsequences.
 
 \begin{lstlisting}[caption={MDCT and IMDCT with sine-window reconstruction}]
 
-use spectrograms::{MdctParams, mdct, imdct};
-use std::num::NonZeroUsize;
+use spectrograms::{MdctParams, mdct, imdct, nzu};
 
 // Sine window gives perfect reconstruction with 50% hop.
-let params = MdctParams::sine_window(NonZeroUsize::new(2048).unwrap())?;
+let params = MdctParams::sine_window(nzu!(2048))?;
 
 let frames: Vec<Vec<f64>> = /* overlapping 2048-sample frames */;
 let coeffs = mdct(&frames, &params)?;     // (n_frames, 1024) coefficients
@@ -2690,8 +2689,8 @@ use non_empty_slice::NonEmptySlice;
 let signal: Vec<f64> = /* ... */;
 let kernel: Vec<f64> = /* FIR filter taps */;
 
-let sig_ne = NonEmptySlice::new(&signal).unwrap();
-let ker_ne = NonEmptySlice::new(&kernel).unwrap();
+let sig_ne = NonEmptySlice::new(&signal).ok_or("signal is empty")?;
+let ker_ne = NonEmptySlice::new(&kernel).ok_or("kernel is empty")?;
 
 let output = fft_convolve(sig_ne, ker_ne)?;
 // output.len() == signal.len() + kernel.len() - 1
@@ -2754,11 +2753,10 @@ is fixed and its FFT could be cached.\ The
 
 \begin{lstlisting}[caption={Streaming overlap-save with fixed block size}]
 
-use spectrograms::OverlapSaveConvolver;
-use std::num::NonZeroUsize;
+use spectrograms::{OverlapSaveConvolver, nzu};
 
 // Build once from the impulse response.
-let conv = OverlapSaveConvolver::new(&ir, NonZeroUsize::new(256).unwrap())?;
+let conv = OverlapSaveConvolver::new(&ir, nzu!(256))?;
 
 // In the audio callback (no allocation):
 let mut output = vec![0.0f64; 256];
@@ -2879,7 +2877,7 @@ pub struct StftPlan {
 impl StftPlan {
     pub fn new(params: &SpectrogramParams) -> Result<Self> {
         let n_fft = params.stft().n_fft();
-        let window = make_window(params.stft().window(), n_fft)?;
+        let window = try_make_window(params.stft().window(), n_fft)?;
 
         // Create FFT plan once
         let mut planner = RealFftPlanner::new();

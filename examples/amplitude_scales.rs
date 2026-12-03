@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let samples: Vec<f64> = (0..1600)
         .map(|i| (2.0 * PI * 440.0 * i as f64 / sample_rate).sin())
         .collect();
-    let samples = NonEmptyVec::new(samples).unwrap();
+    let samples = NonEmptyVec::new(samples)?;
     // Set up parameters
     let stft = StftParams::new(nzu!(512), nzu!(256), WindowType::Hanning, true)?;
     let params = SpectrogramParams::new(stft, sample_rate)?;
@@ -30,8 +30,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let peak_power_idx = power_frame
         .iter()
         .enumerate()
-        .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap())
-        .unwrap()
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .ok_or("spectrogram frame is empty")?
         .0;
     let peak_power = power_frame[peak_power_idx];
 

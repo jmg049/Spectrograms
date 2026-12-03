@@ -1,3 +1,9 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests unwrap and panic to fail fast"
+)]
 use non_empty_slice::non_empty_vec;
 use num_complex::Complex;
 use spectrograms::*;

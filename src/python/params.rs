@@ -7,9 +7,10 @@ use numpy::PyReadonlyArray1;
 use pyo3::prelude::*;
 use pyo3::types::PyType;
 
+use crate::spectrogram::{BuiltinWindow, builtin_window};
 use crate::{
     ChromaNorm, ChromaParams, CqtParams, ErbParams, LogHzParams, LogParams, MelNorm, MelParams,
-    MfccParams, SpectrogramParams, StftParams, StftResult, WindowType, make_window,
+    MfccParams, SpectrogramParams, StftParams, StftResult, WindowType,
 };
 
 use super::dtype::{Dtype, parse_dtype, vec1_to_py};
@@ -198,8 +199,14 @@ impl PyWindowType {
     #[pyo3(signature = (n: "int", dtype: "str" = None), text_signature = "(n: int, dtype: str = 'float64') -> numpy.ndarray")]
     fn make_hanning(py: Python<'_>, n: NonZeroUsize, dtype: Option<&str>) -> PyResult<Py<PyAny>> {
         Ok(match parse_dtype(dtype)? {
-            Dtype::F64 => vec1_to_py(py, make_window::<f64>(WindowType::Hanning, n).into_vec()),
-            Dtype::F32 => vec1_to_py(py, make_window::<f32>(WindowType::Hanning, n).into_vec()),
+            Dtype::F64 => vec1_to_py(
+                py,
+                builtin_window::<f64>(BuiltinWindow::Hanning, n).into_vec(),
+            ),
+            Dtype::F32 => vec1_to_py(
+                py,
+                builtin_window::<f32>(BuiltinWindow::Hanning, n).into_vec(),
+            ),
         })
     }
 
@@ -219,8 +226,14 @@ impl PyWindowType {
     #[pyo3(signature = (n: "int", dtype: "str" = None), text_signature = "(n: int, dtype: str = 'float64') -> numpy.ndarray")]
     fn make_hamming(py: Python<'_>, n: NonZeroUsize, dtype: Option<&str>) -> PyResult<Py<PyAny>> {
         Ok(match parse_dtype(dtype)? {
-            Dtype::F64 => vec1_to_py(py, make_window::<f64>(WindowType::Hamming, n).into_vec()),
-            Dtype::F32 => vec1_to_py(py, make_window::<f32>(WindowType::Hamming, n).into_vec()),
+            Dtype::F64 => vec1_to_py(
+                py,
+                builtin_window::<f64>(BuiltinWindow::Hamming, n).into_vec(),
+            ),
+            Dtype::F32 => vec1_to_py(
+                py,
+                builtin_window::<f32>(BuiltinWindow::Hamming, n).into_vec(),
+            ),
         })
     }
 
@@ -240,8 +253,14 @@ impl PyWindowType {
     #[pyo3(signature = (n: "int", dtype: "str" = None), text_signature = "(n: int, dtype: str = 'float64') -> numpy.ndarray")]
     fn make_blackman(py: Python<'_>, n: NonZeroUsize, dtype: Option<&str>) -> PyResult<Py<PyAny>> {
         Ok(match parse_dtype(dtype)? {
-            Dtype::F64 => vec1_to_py(py, make_window::<f64>(WindowType::Blackman, n).into_vec()),
-            Dtype::F32 => vec1_to_py(py, make_window::<f32>(WindowType::Blackman, n).into_vec()),
+            Dtype::F64 => vec1_to_py(
+                py,
+                builtin_window::<f64>(BuiltinWindow::Blackman, n).into_vec(),
+            ),
+            Dtype::F32 => vec1_to_py(
+                py,
+                builtin_window::<f32>(BuiltinWindow::Blackman, n).into_vec(),
+            ),
         })
     }
 
@@ -269,11 +288,11 @@ impl PyWindowType {
         Ok(match parse_dtype(dtype)? {
             Dtype::F64 => vec1_to_py(
                 py,
-                make_window::<f64>(WindowType::Kaiser { beta }, n).into_vec(),
+                builtin_window::<f64>(BuiltinWindow::Kaiser { beta }, n).into_vec(),
             ),
             Dtype::F32 => vec1_to_py(
                 py,
-                make_window::<f32>(WindowType::Kaiser { beta }, n).into_vec(),
+                builtin_window::<f32>(BuiltinWindow::Kaiser { beta }, n).into_vec(),
             ),
         })
     }
@@ -302,11 +321,11 @@ impl PyWindowType {
         Ok(match parse_dtype(dtype)? {
             Dtype::F64 => vec1_to_py(
                 py,
-                make_window::<f64>(WindowType::Gaussian { std }, n).into_vec(),
+                builtin_window::<f64>(BuiltinWindow::Gaussian { std }, n).into_vec(),
             ),
             Dtype::F32 => vec1_to_py(
                 py,
-                make_window::<f32>(WindowType::Gaussian { std }, n).into_vec(),
+                builtin_window::<f32>(BuiltinWindow::Gaussian { std }, n).into_vec(),
             ),
         })
     }

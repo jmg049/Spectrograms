@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let samples: Vec<f32> = (0..16_000)
         .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / sample_rate).sin())
         .collect();
-    let samples = NonEmptyVec::new(samples).unwrap();
+    let samples = NonEmptyVec::new(samples)?;
 
     // STFT — `T = f32` is inferred from the input slice.
     let spec: Array2<Complex<f32>> =
@@ -29,15 +29,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // Single-frame power spectrum, also computed in f32.
-    let frame = NonEmptyVec::new(samples.as_slice()[..1024].to_vec()).unwrap();
+    let frame = NonEmptyVec::new(samples.iter().take(1024).copied().collect())?;
     let power = power_spectrum(&frame, nzu!(1024), Some(WindowType::Hanning))?;
     let peak = power
         .as_slice()
         .iter()
         .enumerate()
-        .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+        .max_by(|a, b| a.1.total_cmp(b.1))
         .map(|(i, _)| i)
-        .unwrap();
+        .ok_or("power spectrum is empty")?;
     let peak_hz = peak as f32 * sample_rate / 1024.0;
     println!("Power-spectrum peak near {peak_hz:.1} Hz (expected ~440 Hz)");
 

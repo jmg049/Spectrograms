@@ -1785,6 +1785,10 @@ mod tests_c2c {
 }
 
 #[cfg(all(test, feature = "fftw"))]
+#[allow(
+    clippy::unwrap_used,
+    reason = "test module; clippy exempts `#[cfg(test)]` modules, not `#[cfg(all(test, ..))]`"
+)]
 mod tests_fftw_threads {
     use super::fftw_backend::{
         FftwC2cPlan, FftwInversePlan, FftwInversePlan2d, FftwPlan, FftwPlan2d, FftwPlanner,

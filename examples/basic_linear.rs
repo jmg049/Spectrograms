@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let samples: Vec<f64> = (0..(duration * sample_rate) as usize)
         .map(|i| (2.0 * PI * frequency * i as f64 / sample_rate).sin())
         .collect();
-    let samples = NonEmptyVec::new(samples).unwrap();
+    let samples = NonEmptyVec::new(samples)?;
 
     println!("Generated {} samples at {} Hz", samples.len(), sample_rate);
 
@@ -52,8 +52,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (peak_bin, peak_power) = first_frame_data
         .iter()
         .enumerate()
-        .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap())
-        .unwrap();
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .ok_or("spectrogram frame is empty")?;
 
     let peak_freq = spec.axes().frequencies()[peak_bin];
     println!(

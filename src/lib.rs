@@ -94,7 +94,7 @@
 //! let samples_vec: Vec<f64> = (0..16000)
 //!     .map(|i| (2.0 * PI * 440.0 * i as f64 / sample_rate).sin())
 //!     .collect();
-//! let samples = NonEmptyVec::new(samples_vec).unwrap();
+//! let samples = NonEmptyVec::new(samples_vec)?;
 //!
 //! // Set up parameters
 //! let stft = StftParams::new(nzu!(512), nzu!(256), WindowType::Hanning, true)?;
@@ -165,7 +165,7 @@
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use spectrograms::*;
 //! use non_empty_slice::NonEmptyVec;
-//! let sig = NonEmptyVec::new(vec![0.0_f32; 1024]).unwrap();
+//! let sig = NonEmptyVec::new(vec![0.0_f32; 1024])?;
 //! // `T = f32` is inferred from the input type.
 //! let spec = stft(&sig, nzu!(256), nzu!(128), WindowType::Hanning, true)?;
 //! # Ok(()) }
@@ -208,7 +208,7 @@
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let samples: Vec<f64> = (0..4096).map(|i| (i as f64 * 0.01).sin()).collect();
-//! let samples = NonEmptyVec::new(samples).unwrap();
+//! let samples = NonEmptyVec::new(samples)?;
 //!
 //! // Sine window gives perfect reconstruction at 50% hop
 //! let params = MdctParams::sine_window(nzu!(512))?;
