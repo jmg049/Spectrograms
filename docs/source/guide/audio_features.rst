@@ -140,27 +140,26 @@ Basic Usage
        f_min=55.0           # A1
    )
 
+   # STFT settings and sample rate
+   stft = sg.StftParams(n_fft=2048, hop_size=512, window=sg.WindowType.hanning, centre=True)
+   params = sg.SpectrogramParams(stft, sample_rate=22050.0)
+
    # Compute CQT
-   cqt = sg.compute_cqt(
-       samples,
-       sample_rate=22050,
-       cqt_params=cqt_params,
-       hop_size=512
-   )
+   cqt = sg.compute_cqt_magnitude_spectrogram(samples, params, cqt_params)
 
    print(f"Shape: {cqt.shape}")  # (num_bins, n_frames)
-   print(f"Complex output: {cqt.dtype}")  # complex128
 
 Output
 ~~~~~~
 
-Returns a complex-valued array. To get magnitude:
+Each function returns a ``Spectrogram`` with one row per CQT bin
+(``cqt_params.num_bins``). Pick the function for the scale you want:
 
 .. code-block:: python
 
-   magnitude = np.abs(cqt)
-   power = np.abs(cqt) ** 2
-   db = 20 * np.log10(np.abs(cqt) + 1e-10)
+   magnitude = sg.compute_cqt_magnitude_spectrogram(samples, params, cqt_params)
+   power = sg.compute_cqt_power_spectrogram(samples, params, cqt_params)
+   db = sg.compute_cqt_db_spectrogram(samples, params, cqt_params)
 
 Configuration
 ~~~~~~~~~~~~~

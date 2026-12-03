@@ -270,7 +270,7 @@ All compute functions release the Python GIL during computation.
 **Other features:**
 
 - `compute_stft(samples, params)` - Raw STFT (complex output)
-- `compute_cqt(samples, sample_rate, cqt_params, hop_size)` - Constant-Q Transform
+- `compute_cqt_power_spectrogram(samples, params, cqt_params)` - Constant-Q Transform (also `_magnitude_` and `_db_` variants)
 - `compute_chromagram(samples, stft_params, sample_rate, chroma_params)`
 - `compute_mfcc(samples, stft_params, sample_rate, n_mels, mfcc_params)`
 

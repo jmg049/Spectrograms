@@ -111,7 +111,9 @@ Logarithmically-spaced frequencies with constant Q factor.
        n_octaves=7,
        f_min=55.0  # A1
    )
-   cqt = sg.compute_cqt(samples, 22050, cqt_params, hop_size=512)
+   stft = sg.StftParams(n_fft=2048, hop_size=512, window=sg.WindowType.hanning, centre=True)
+   params = sg.SpectrogramParams(stft, sample_rate=22050.0)
+   cqt = sg.compute_cqt_magnitude_spectrogram(samples, params, cqt_params)
 
 **Properties:**
 
@@ -166,4 +168,6 @@ Choosing a Scale
 
    # Example: Music transcription
    cqt_params = sg.CqtParams(bins_per_octave=36, n_octaves=7, f_min=55.0)
-   cqt = sg.compute_cqt(samples, 44100, cqt_params, hop_size=512)
+   stft = sg.StftParams(n_fft=4096, hop_size=512, window=sg.WindowType.hanning, centre=True)
+   params = sg.SpectrogramParams(stft, sample_rate=44100.0)
+   cqt = sg.compute_cqt_magnitude_spectrogram(samples, params, cqt_params)
