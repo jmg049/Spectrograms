@@ -19,7 +19,11 @@
 //! Credit to @barrydn for the original implementation of all the spectrograms in this file.
 //! Taken from <https://github.com/QxLabIreland/Binaspect/>
 
-use std::{marker::PhantomData, num::NonZeroUsize, ops::Deref};
+use std::{
+    marker::PhantomData,
+    num::NonZeroUsize,
+    ops::{Deref, Range},
+};
 
 use crate::{Sample, SpectrogramError, SpectrogramParams, SpectrogramResult, StftPlan};
 use ndarray::{Array1, Array2, Axis, Zip};
@@ -80,6 +84,83 @@ fn pow_mag<T: Sample>(mag: T, mag_sq: T, power: usize) -> T {
             acc
         }
     }
+}
+
+/// Check a frequency range and return the STFT rows it covers.
+///
+/// Each frequency rounds to the nearest bin; the range covers `start_bin..stop_bin`.
+/// With `skip_dc`, the range must not include bin 0 (used by ITD, which divides by
+/// the bin frequency).
+///
+/// # Errors
+///
+/// Returns `SpectrogramError::InvalidInput` if the sample rate is not positive and
+/// finite, either frequency is not positive and finite, `start_freq >= end_freq`,
+/// `end_freq` is above Nyquist, the range rounds to no bins, or `skip_dc` is set and
+/// `start_freq` rounds to bin 0.
+fn checked_bin_range(
+    spec_params: &SpectrogramParams,
+    start_freq: f64,
+    end_freq: f64,
+    skip_dc: bool,
+) -> SpectrogramResult<Range<usize>> {
+    let sample_rate = spec_params.sample_rate_hz;
+    if !(sample_rate.is_finite() && sample_rate > 0.0) {
+        return Err(SpectrogramError::invalid_input(
+            "Sample rate must be positive and finite.",
+        ));
+    }
+    if !(start_freq.is_finite() && start_freq > 0.0 && end_freq.is_finite() && end_freq > 0.0) {
+        return Err(SpectrogramError::invalid_input(
+            "Start and end frequencies must be positive and finite.",
+        ));
+    }
+    if start_freq >= end_freq {
+        return Err(SpectrogramError::invalid_input(
+            "Start frequency must be less than end frequency.",
+        ));
+    }
+    let nyquist = sample_rate / 2.0;
+    if end_freq > nyquist {
+        return Err(SpectrogramError::invalid_input(format!(
+            "End frequency {end_freq} Hz is above the Nyquist frequency {nyquist} Hz."
+        )));
+    }
+
+    let n_fft = spec_params.stft().n_fft().get();
+    let bin_width = sample_rate / n_fft as f64;
+    // Both values are finite, positive and at most n_fft / 2, so the casts are exact.
+    let start_bin = (start_freq / bin_width).round() as usize;
+    let stop_bin = (end_freq / bin_width).round() as usize;
+
+    if stop_bin <= start_bin {
+        return Err(SpectrogramError::invalid_input(format!(
+            "Start frequency {start_freq} Hz and end frequency {end_freq} Hz round to the same \
+             frequency bin ({start_bin}); bins are {bin_width} Hz wide with n_fft {n_fft}. \
+             Widen the range or increase n_fft."
+        )));
+    }
+    if skip_dc && start_bin == 0 {
+        return Err(SpectrogramError::invalid_input(format!(
+            "Start frequency {start_freq} Hz rounds to bin 0 (0 Hz), where ITD is undefined; \
+             it must be at least {} Hz with n_fft {n_fft}.",
+            bin_width / 2.0
+        )));
+    }
+    Ok(start_bin..stop_bin)
+}
+
+/// Build the frequency and time axes of a binaural spectrogram.
+fn axes(
+    frequencies: Vec<f64>,
+    spec_params: &SpectrogramParams,
+    n_frames: usize,
+) -> SpectrogramResult<(NonEmptyVec<f64>, NonEmptyVec<f64>)> {
+    let frequencies = NonEmptyVec::new(frequencies)
+        .map_err(|_| SpectrogramError::invalid_input("Frequency range covers no bins."))?;
+    let times = NonEmptyVec::new(spec_params.frame_centre_times_seconds(n_frames))
+        .map_err(|_| SpectrogramError::invalid_input("The STFT produced no frames."))?;
+    Ok((frequencies, times))
 }
 
 fn np_mod<T: Sample>(x: T, m: T) -> T {
@@ -396,52 +477,79 @@ impl ITDSpectrogramParams {
     /// # Arguments
     ///
     /// * `spec_params` - Base spectrogram parameters
-    /// * `start_freq` - Lower frequency bound in Hz (must be positive)
-    /// * `stop_freq` - Upper frequency bound in Hz (must be > start_freq and < Nyquist)
+    /// * `start_freq` - Lower frequency bound in Hz
+    /// * `stop_freq` - Upper frequency bound in Hz
     /// * `magphase_power` - Optional power for magnitude-phase product (defaults to 1)
+    ///
+    /// Each frequency rounds to the nearest STFT bin. The output covers the bins from
+    /// the start bin up to, but not including, the stop bin (see [`Self::bin_range`]).
     ///
     /// # Errors
     ///
     /// Returns `SpectrogramError::InvalidInput` if:
-    /// - Frequencies are not positive
-    /// - Start frequency >= stop frequency
-    /// - Stop frequency > Nyquist frequency (sample_rate / 2)
-    /// - Sample rate is not positive
+    /// - The sample rate or either frequency is not positive and finite
+    /// - `start_freq >= stop_freq`
+    /// - `stop_freq` is above the Nyquist frequency (sample_rate / 2)
+    /// - Both frequencies round to the same bin
+    /// - `start_freq` rounds to bin 0 (0 Hz), where ITD divides by zero; it must be
+    ///   at least half a bin width (`sample_rate / n_fft / 2`)
     pub fn new(
         spec_params: SpectrogramParams,
         start_freq: f64,
         stop_freq: f64,
         magphase_power: Option<NonZeroUsize>,
     ) -> SpectrogramResult<Self> {
-        let sample_rate = spec_params.sample_rate_hz;
-        if start_freq <= 0.0 || stop_freq <= 0.0 {
-            return Err(SpectrogramError::InvalidInput(
-                "Start and end frequencies must be positive.".into(),
-            ));
-        }
-        if start_freq >= stop_freq {
-            return Err(SpectrogramError::InvalidInput(
-                "Start frequency must be less than end frequency.".into(),
-            ));
-        }
-        if sample_rate <= 0.0 {
-            return Err(SpectrogramError::InvalidInput(
-                "Sample rate must be positive.".into(),
-            ));
-        }
-
-        if stop_freq > sample_rate / 2.0 {
-            return Err(SpectrogramError::InvalidInput(
-                "End frequency must be less than Nyquist frequency.".into(),
-            ));
-        }
-
+        checked_bin_range(&spec_params, start_freq, stop_freq, true)?;
         Ok(Self {
             spectrogram_params: spec_params,
             start_freq,
             end_freq: stop_freq,
             magphase_power: magphase_power.unwrap_or_else(|| crate::nzu!(1)),
         })
+    }
+
+    /// Base spectrogram parameters.
+    #[inline]
+    #[must_use]
+    pub const fn spectrogram_params(&self) -> &SpectrogramParams {
+        &self.spectrogram_params
+    }
+
+    /// Lower frequency bound in Hz.
+    #[inline]
+    #[must_use]
+    pub const fn start_freq(&self) -> f64 {
+        self.start_freq
+    }
+
+    /// Upper frequency bound in Hz.
+    #[inline]
+    #[must_use]
+    pub const fn end_freq(&self) -> f64 {
+        self.end_freq
+    }
+
+    /// Power the magnitudes are raised to.
+    #[inline]
+    #[must_use]
+    pub const fn magphase_power(&self) -> NonZeroUsize {
+        self.magphase_power
+    }
+
+    /// STFT bins (rows) the spectrogram covers. Its length is the number of output rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::new`]. Parameters built with `new` always
+    /// succeed; deserialized parameters may not.
+    #[inline]
+    pub fn bin_range(&self) -> SpectrogramResult<Range<usize>> {
+        checked_bin_range(
+            &self.spectrogram_params,
+            self.start_freq,
+            self.end_freq,
+            true,
+        )
     }
 }
 
@@ -463,23 +571,20 @@ impl ITDSpectrogramParams {
 ///
 /// # Errors
 ///
-/// Returns an error if the STFT computation fails.
-///
-/// # Panics
-///
-/// Panics if the computed frequency range produces zero bins (this cannot happen with valid params).
+/// Returns an error if the STFT computation fails, or if `params` do not pass the
+/// checks of their `new` constructor (possible for deserialized parameters).
 #[inline]
 pub fn compute_itd_spectrogram<T: Sample>(
     audio: [&NonEmptySlice<T>; 2],
     params: &ITDSpectrogramParams,
     plan: &mut StftPlan<T>, // force reuse
 ) -> SpectrogramResult<ItdSpectrogram<T>> {
-    let window_size = params.spectrogram_params.stft().n_fft();
-
-    let bin_width = params.spectrogram_params.sample_rate_hz / window_size.get() as f64;
-
-    let start_bin = (params.start_freq / bin_width).round() as usize;
-    let stop_bin = (params.end_freq / bin_width).round() as usize;
+    let Range {
+        start: start_bin,
+        end: stop_bin,
+    } = params.bin_range()?;
+    let bin_width = params.spectrogram_params.sample_rate_hz
+        / params.spectrogram_params.stft().n_fft().get() as f64;
 
     let left = audio[0];
     let right = audio[1];
@@ -548,14 +653,7 @@ pub fn compute_itd_spectrogram<T: Sample>(
     let frequencies: Vec<f64> = (start_bin..stop_bin)
         .map(|bin| bin as f64 * bin_width)
         .collect();
-    let frequencies =
-        NonEmptyVec::new(frequencies).expect("Frequency range should have at least one bin");
-
-    // Build time axis
-    let times = params
-        .spectrogram_params
-        .frame_centre_times_seconds(num_frames);
-    let times = NonEmptyVec::new(times).expect("Time axis should have at least one frame");
+    let (frequencies, times) = axes(frequencies, &params.spectrogram_params, num_frames)?;
 
     Ok(ItdSpectrogram {
         data: itd_spectrogram,
@@ -767,38 +865,73 @@ impl IPDSpectrogramParams {
     /// * `stop_freq` - Upper frequency bound in Hz
     /// * `wrapped` - Whether to wrap phase difference to [-π, π]
     ///
+    /// Each frequency rounds to the nearest STFT bin. The output covers the bins from
+    /// the start bin up to, but not including, the stop bin (see [`Self::bin_range`]).
+    ///
     /// # Errors
     ///
-    /// Returns `SpectrogramError::InvalidInput` if frequencies are invalid or out of range.
+    /// Returns `SpectrogramError::InvalidInput` if:
+    /// - The sample rate or either frequency is not positive and finite
+    /// - `start_freq >= stop_freq`
+    /// - `stop_freq` is above the Nyquist frequency (sample_rate / 2)
+    /// - Both frequencies round to the same bin
     pub fn new(
         spec_params: SpectrogramParams,
         start_freq: f64,
         stop_freq: f64,
         wrapped: bool,
     ) -> SpectrogramResult<Self> {
-        let sample_rate = spec_params.sample_rate_hz;
-        if start_freq <= 0.0 || stop_freq <= 0.0 {
-            return Err(SpectrogramError::InvalidInput(
-                "Start and end frequencies must be positive.".into(),
-            ));
-        }
-        if start_freq >= stop_freq {
-            return Err(SpectrogramError::InvalidInput(
-                "Start frequency must be less than end frequency.".into(),
-            ));
-        }
-        if stop_freq > sample_rate / 2.0 {
-            return Err(SpectrogramError::InvalidInput(
-                "End frequency must be less than Nyquist frequency.".into(),
-            ));
-        }
-
+        checked_bin_range(&spec_params, start_freq, stop_freq, false)?;
         Ok(Self {
             spectrogram_params: spec_params,
             start_freq,
             end_freq: stop_freq,
             wrapped,
         })
+    }
+
+    /// Base spectrogram parameters.
+    #[inline]
+    #[must_use]
+    pub const fn spectrogram_params(&self) -> &SpectrogramParams {
+        &self.spectrogram_params
+    }
+
+    /// Lower frequency bound in Hz.
+    #[inline]
+    #[must_use]
+    pub const fn start_freq(&self) -> f64 {
+        self.start_freq
+    }
+
+    /// Upper frequency bound in Hz.
+    #[inline]
+    #[must_use]
+    pub const fn end_freq(&self) -> f64 {
+        self.end_freq
+    }
+
+    /// Whether the phase difference is wrapped to [-π, π].
+    #[inline]
+    #[must_use]
+    pub const fn wrapped(&self) -> bool {
+        self.wrapped
+    }
+
+    /// STFT bins (rows) the spectrogram covers. Its length is the number of output rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::new`]. Parameters built with `new` always
+    /// succeed; deserialized parameters may not.
+    #[inline]
+    pub fn bin_range(&self) -> SpectrogramResult<Range<usize>> {
+        checked_bin_range(
+            &self.spectrogram_params,
+            self.start_freq,
+            self.end_freq,
+            false,
+        )
     }
 }
 
@@ -819,22 +952,20 @@ impl IPDSpectrogramParams {
 ///
 /// # Errors
 ///
-/// Returns an error if the STFT computation fails.
-///
-/// # Panics
-///
-/// Panics if the computed frequency range produces zero bins (this cannot happen with valid params).
+/// Returns an error if the STFT computation fails, or if `params` do not pass the
+/// checks of their `new` constructor (possible for deserialized parameters).
 #[inline]
 pub fn compute_ipd_spectrogram<T: Sample>(
     audio: [&NonEmptySlice<T>; 2],
     params: &IPDSpectrogramParams,
     plan: &mut StftPlan<T>,
 ) -> SpectrogramResult<IpdSpectrogram<T>> {
-    let window_size = params.spectrogram_params.stft().n_fft();
-    let bin_width = params.spectrogram_params.sample_rate_hz / window_size.get() as f64;
-
-    let start_bin = (params.start_freq / bin_width).round() as usize;
-    let stop_bin = (params.end_freq / bin_width).round() as usize;
+    let Range {
+        start: start_bin,
+        end: stop_bin,
+    } = params.bin_range()?;
+    let bin_width = params.spectrogram_params.sample_rate_hz
+        / params.spectrogram_params.stft().n_fft().get() as f64;
 
     let left = audio[0];
     let right = audio[1];
@@ -896,14 +1027,7 @@ pub fn compute_ipd_spectrogram<T: Sample>(
     let frequencies: Vec<f64> = (start_bin..stop_bin)
         .map(|bin| bin as f64 * bin_width)
         .collect();
-    let frequencies =
-        NonEmptyVec::new(frequencies).expect("Frequency range should have at least one bin");
-
-    // Build time axis
-    let times = params
-        .spectrogram_params
-        .frame_centre_times_seconds(num_frames);
-    let times = NonEmptyVec::new(times).expect("Time axis should have at least one frame");
+    let (frequencies, times) = axes(frequencies, &params.spectrogram_params, num_frames)?;
 
     Ok(IpdSpectrogram {
         data: ipd_spectrogram,
@@ -1123,36 +1247,64 @@ impl ILDSpectrogramParams {
     /// * `start_freq` - Lower frequency bound in Hz
     /// * `stop_freq` - Upper frequency bound in Hz
     ///
+    /// Each frequency rounds to the nearest STFT bin. The output covers the bins from
+    /// the start bin up to, but not including, the stop bin (see [`Self::bin_range`]).
+    ///
     /// # Errors
     ///
-    /// Returns `SpectrogramError::InvalidInput` if frequencies are invalid or out of range.
+    /// Returns `SpectrogramError::InvalidInput` if:
+    /// - The sample rate or either frequency is not positive and finite
+    /// - `start_freq >= stop_freq`
+    /// - `stop_freq` is above the Nyquist frequency (sample_rate / 2)
+    /// - Both frequencies round to the same bin
     pub fn new(
         spec_params: SpectrogramParams,
         start_freq: f64,
         stop_freq: f64,
     ) -> SpectrogramResult<Self> {
-        let sample_rate = spec_params.sample_rate_hz;
-        if start_freq <= 0.0 || stop_freq <= 0.0 {
-            return Err(SpectrogramError::InvalidInput(
-                "Start and end frequencies must be positive.".into(),
-            ));
-        }
-        if start_freq >= stop_freq {
-            return Err(SpectrogramError::InvalidInput(
-                "Start frequency must be less than end frequency.".into(),
-            ));
-        }
-        if stop_freq > sample_rate / 2.0 {
-            return Err(SpectrogramError::InvalidInput(
-                "End frequency must be less than Nyquist frequency.".into(),
-            ));
-        }
-
+        checked_bin_range(&spec_params, start_freq, stop_freq, false)?;
         Ok(Self {
             spectrogram_params: spec_params,
             start_freq,
             end_freq: stop_freq,
         })
+    }
+
+    /// Base spectrogram parameters.
+    #[inline]
+    #[must_use]
+    pub const fn spectrogram_params(&self) -> &SpectrogramParams {
+        &self.spectrogram_params
+    }
+
+    /// Lower frequency bound in Hz.
+    #[inline]
+    #[must_use]
+    pub const fn start_freq(&self) -> f64 {
+        self.start_freq
+    }
+
+    /// Upper frequency bound in Hz.
+    #[inline]
+    #[must_use]
+    pub const fn end_freq(&self) -> f64 {
+        self.end_freq
+    }
+
+    /// STFT bins (rows) the spectrogram covers. Its length is the number of output rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::new`]. Parameters built with `new` always
+    /// succeed; deserialized parameters may not.
+    #[inline]
+    pub fn bin_range(&self) -> SpectrogramResult<Range<usize>> {
+        checked_bin_range(
+            &self.spectrogram_params,
+            self.start_freq,
+            self.end_freq,
+            false,
+        )
     }
 }
 
@@ -1174,22 +1326,20 @@ impl ILDSpectrogramParams {
 ///
 /// # Errors
 ///
-/// Returns an error if the STFT computation fails.
-///
-/// # Panics
-///
-/// Panics if the computed frequency range produces zero bins (this cannot happen with valid params).
+/// Returns an error if the STFT computation fails, or if `params` do not pass the
+/// checks of their `new` constructor (possible for deserialized parameters).
 #[inline]
 pub fn compute_ild_spectrogram<T: Sample>(
     audio: [&NonEmptySlice<T>; 2],
     params: &ILDSpectrogramParams,
     plan: &mut StftPlan<T>,
 ) -> SpectrogramResult<IldSpectrogram<T>> {
-    let window_size = params.spectrogram_params.stft().n_fft();
-    let bin_width = params.spectrogram_params.sample_rate_hz / window_size.get() as f64;
-
-    let start_bin = (params.start_freq / bin_width).round() as usize;
-    let stop_bin = (params.end_freq / bin_width).round() as usize;
+    let Range {
+        start: start_bin,
+        end: stop_bin,
+    } = params.bin_range()?;
+    let bin_width = params.spectrogram_params.sample_rate_hz
+        / params.spectrogram_params.stft().n_fft().get() as f64;
 
     let left = audio[0];
     let right = audio[1];
@@ -1236,14 +1386,7 @@ pub fn compute_ild_spectrogram<T: Sample>(
     let frequencies: Vec<f64> = (start_bin..stop_bin)
         .map(|bin| bin as f64 * bin_width)
         .collect();
-    let frequencies =
-        NonEmptyVec::new(frequencies).expect("Frequency range should have at least one bin");
-
-    // Build time axis
-    let times = params
-        .spectrogram_params
-        .frame_centre_times_seconds(num_frames);
-    let times = NonEmptyVec::new(times).expect("Time axis should have at least one frame");
+    let (frequencies, times) = axes(frequencies, &params.spectrogram_params, num_frames)?;
 
     Ok(IldSpectrogram {
         data: ild_spectrogram,
@@ -1463,36 +1606,64 @@ impl ILRSpectrogramParams {
     /// * `start_freq` - Lower frequency bound in Hz
     /// * `stop_freq` - Upper frequency bound in Hz
     ///
+    /// Each frequency rounds to the nearest STFT bin. The output covers the bins from
+    /// the start bin up to, but not including, the stop bin (see [`Self::bin_range`]).
+    ///
     /// # Errors
     ///
-    /// Returns `SpectrogramError::InvalidInput` if frequencies are invalid or out of range.
+    /// Returns `SpectrogramError::InvalidInput` if:
+    /// - The sample rate or either frequency is not positive and finite
+    /// - `start_freq >= stop_freq`
+    /// - `stop_freq` is above the Nyquist frequency (sample_rate / 2)
+    /// - Both frequencies round to the same bin
     pub fn new(
         spec_params: SpectrogramParams,
         start_freq: f64,
         stop_freq: f64,
     ) -> SpectrogramResult<Self> {
-        let sample_rate = spec_params.sample_rate_hz;
-        if start_freq <= 0.0 || stop_freq <= 0.0 {
-            return Err(SpectrogramError::InvalidInput(
-                "Start and end frequencies must be positive.".into(),
-            ));
-        }
-        if start_freq >= stop_freq {
-            return Err(SpectrogramError::InvalidInput(
-                "Start frequency must be less than end frequency.".into(),
-            ));
-        }
-        if stop_freq > sample_rate / 2.0 {
-            return Err(SpectrogramError::InvalidInput(
-                "End frequency must be less than Nyquist frequency.".into(),
-            ));
-        }
-
+        checked_bin_range(&spec_params, start_freq, stop_freq, false)?;
         Ok(Self {
             spectrogram_params: spec_params,
             start_freq,
             end_freq: stop_freq,
         })
+    }
+
+    /// Base spectrogram parameters.
+    #[inline]
+    #[must_use]
+    pub const fn spectrogram_params(&self) -> &SpectrogramParams {
+        &self.spectrogram_params
+    }
+
+    /// Lower frequency bound in Hz.
+    #[inline]
+    #[must_use]
+    pub const fn start_freq(&self) -> f64 {
+        self.start_freq
+    }
+
+    /// Upper frequency bound in Hz.
+    #[inline]
+    #[must_use]
+    pub const fn end_freq(&self) -> f64 {
+        self.end_freq
+    }
+
+    /// STFT bins (rows) the spectrogram covers. Its length is the number of output rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::new`]. Parameters built with `new` always
+    /// succeed; deserialized parameters may not.
+    #[inline]
+    pub fn bin_range(&self) -> SpectrogramResult<Range<usize>> {
+        checked_bin_range(
+            &self.spectrogram_params,
+            self.start_freq,
+            self.end_freq,
+            false,
+        )
     }
 }
 
@@ -1515,22 +1686,20 @@ impl ILRSpectrogramParams {
 ///
 /// # Errors
 ///
-/// Returns an error if the STFT computation fails.
-///
-/// # Panics
-///
-/// Panics if the computed frequency range produces zero bins (this cannot happen with valid params).
+/// Returns an error if the STFT computation fails, or if `params` do not pass the
+/// checks of their `new` constructor (possible for deserialized parameters).
 #[inline]
 pub fn compute_ilr_spectrogram<T: Sample>(
     audio: [&NonEmptySlice<T>; 2],
     params: &ILRSpectrogramParams,
     plan: &mut StftPlan<T>,
 ) -> SpectrogramResult<IlrSpectrogram<T>> {
-    let window_size = params.spectrogram_params.stft().n_fft();
-    let bin_width = params.spectrogram_params.sample_rate_hz / window_size.get() as f64;
-
-    let start_bin = (params.start_freq / bin_width).round() as usize;
-    let stop_bin = (params.end_freq / bin_width).round() as usize;
+    let Range {
+        start: start_bin,
+        end: stop_bin,
+    } = params.bin_range()?;
+    let bin_width = params.spectrogram_params.sample_rate_hz
+        / params.spectrogram_params.stft().n_fft().get() as f64;
 
     let left = audio[0];
     let right = audio[1];
@@ -1588,14 +1757,7 @@ pub fn compute_ilr_spectrogram<T: Sample>(
     let frequencies: Vec<f64> = (start_bin..stop_bin)
         .map(|bin| bin as f64 * bin_width)
         .collect();
-    let frequencies =
-        NonEmptyVec::new(frequencies).expect("Frequency range should have at least one bin");
-
-    // Build time axis
-    let times = params
-        .spectrogram_params
-        .frame_centre_times_seconds(num_frames);
-    let times = NonEmptyVec::new(times).expect("Time axis should have at least one frame");
+    let (frequencies, times) = axes(frequencies, &params.spectrogram_params, num_frames)?;
 
     Ok(IlrSpectrogram {
         data: ilr_spectrogram,
@@ -1637,10 +1799,6 @@ pub(crate) fn median<T: Sample>(arr: &Array1<T>) -> T {
 /// # Errors
 ///
 /// Returns an error if either ITD spectrogram computation fails.
-///
-/// # Panics
-///
-/// Panics if the diff array has zero columns (cannot happen with valid non-empty audio).
 #[inline]
 pub fn compute_itd_spectrogram_diff<T: Sample>(
     reference: [&NonEmptySlice<T>; 2],
@@ -1769,6 +1927,134 @@ mod tests {
         let spec = run_itd::<f32>();
         assert!(spec.data.iter().all(|v| v.is_finite()));
         assert_eq!(spec.data.nrows(), spec.frequencies().len().get());
+    }
+
+    /// n_fft 512 at 16 kHz: bins are 31.25 Hz wide.
+    fn spec_params_512() -> SpectrogramParams {
+        let stft = StftParams::new(
+            crate::nzu!(512),
+            crate::nzu!(256),
+            WindowType::Hanning,
+            true,
+        )
+        .unwrap();
+        SpectrogramParams::new(stft, 16000.0).unwrap()
+    }
+
+    #[test]
+    fn params_reject_range_inside_one_bin() {
+        // 100 Hz and 101 Hz both round to bin 3.
+        let p = spec_params_512();
+        assert!(ITDSpectrogramParams::new(p.clone(), 100.0, 101.0, None).is_err());
+        assert!(IPDSpectrogramParams::new(p.clone(), 100.0, 101.0, false).is_err());
+        assert!(ILDSpectrogramParams::new(p.clone(), 100.0, 101.0).is_err());
+        assert!(ILRSpectrogramParams::new(p, 100.0, 101.0).is_err());
+    }
+
+    #[test]
+    fn itd_params_reject_start_at_dc_bin() {
+        // 10 Hz rounds to bin 0, where the ITD divides by zero.
+        let p = spec_params_512();
+        assert!(ITDSpectrogramParams::new(p.clone(), 10.0, 1000.0, None).is_err());
+        assert!(ITDSpectrogramParams::new(p.clone(), 15.625, 1000.0, None).is_ok());
+        // The other cues are defined at bin 0.
+        assert!(IPDSpectrogramParams::new(p, 10.0, 1000.0, false).is_ok());
+    }
+
+    #[test]
+    fn params_reject_non_finite_frequencies() {
+        let p = spec_params_512();
+        assert!(ITDSpectrogramParams::new(p.clone(), f64::NAN, 1000.0, None).is_err());
+        assert!(IPDSpectrogramParams::new(p.clone(), 100.0, f64::NAN, false).is_err());
+        assert!(ILDSpectrogramParams::new(p.clone(), f64::NAN, f64::NAN).is_err());
+        assert!(ILRSpectrogramParams::new(p, 100.0, f64::INFINITY).is_err());
+    }
+
+    #[test]
+    fn compute_returns_error_for_unchecked_params() {
+        // Params built without `new` (as deserialization can) must not panic.
+        let (l, r) = stereo::<f64>(4096);
+        let ls = NonEmptySlice::new(&l).unwrap();
+        let rs = NonEmptySlice::new(&r).unwrap();
+        let p = spec_params_512();
+        let mut plan = StftPlan::<f64>::new(&p).unwrap();
+
+        let itd_one_bin = ITDSpectrogramParams {
+            spectrogram_params: p.clone(),
+            start_freq: 100.0,
+            end_freq: 101.0,
+            magphase_power: crate::nzu!(1),
+        };
+        assert!(compute_itd_spectrogram([ls, rs], &itd_one_bin, &mut plan).is_err());
+
+        let itd_dc = ITDSpectrogramParams {
+            spectrogram_params: p.clone(),
+            start_freq: 10.0,
+            end_freq: 1000.0,
+            magphase_power: crate::nzu!(1),
+        };
+        assert!(compute_itd_spectrogram([ls, rs], &itd_dc, &mut plan).is_err());
+
+        let ipd = IPDSpectrogramParams {
+            spectrogram_params: p.clone(),
+            start_freq: 100.0,
+            end_freq: 101.0,
+            wrapped: true,
+        };
+        assert!(compute_ipd_spectrogram([ls, rs], &ipd, &mut plan).is_err());
+
+        let ild = ILDSpectrogramParams {
+            spectrogram_params: p.clone(),
+            start_freq: 100.0,
+            end_freq: 101.0,
+        };
+        assert!(compute_ild_spectrogram([ls, rs], &ild, &mut plan).is_err());
+
+        let ilr = ILRSpectrogramParams {
+            spectrogram_params: p.clone(),
+            start_freq: 100.0,
+            end_freq: 101.0,
+        };
+        assert!(compute_ilr_spectrogram([ls, rs], &ilr, &mut plan).is_err());
+
+        // Above Nyquist would slice past the last STFT row.
+        let ilr_high = ILRSpectrogramParams {
+            spectrogram_params: p,
+            start_freq: 100.0,
+            end_freq: 20000.0,
+        };
+        assert!(compute_ilr_spectrogram([ls, rs], &ilr_high, &mut plan).is_err());
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)] // getters return the stored value unchanged
+    fn params_getters_return_inputs() {
+        let p = spec_params_512();
+        let itd =
+            ITDSpectrogramParams::new(p.clone(), 100.0, 4000.0, Some(crate::nzu!(2))).unwrap();
+        assert_eq!(itd.start_freq(), 100.0);
+        assert_eq!(itd.end_freq(), 4000.0);
+        assert_eq!(itd.magphase_power().get(), 2);
+        assert_eq!(itd.spectrogram_params().sample_rate_hz(), 16000.0);
+        assert_eq!(itd.bin_range().unwrap(), 3..128);
+
+        let ipd = IPDSpectrogramParams::new(p.clone(), 100.0, 4000.0, true).unwrap();
+        assert_eq!(
+            (ipd.start_freq(), ipd.end_freq(), ipd.wrapped()),
+            (100.0, 4000.0, true)
+        );
+        assert_eq!(ipd.spectrogram_params().stft().n_fft().get(), 512);
+        assert_eq!(ipd.bin_range().unwrap(), 3..128);
+
+        let ild = ILDSpectrogramParams::new(p.clone(), 1700.0, 4600.0).unwrap();
+        assert_eq!((ild.start_freq(), ild.end_freq()), (1700.0, 4600.0));
+        assert_eq!(ild.spectrogram_params().sample_rate_hz(), 16000.0);
+        assert_eq!(ild.bin_range().unwrap(), 54..147);
+
+        let ilr = ILRSpectrogramParams::new(p, 1700.0, 4600.0).unwrap();
+        assert_eq!((ilr.start_freq(), ilr.end_freq()), (1700.0, 4600.0));
+        assert_eq!(ilr.spectrogram_params().sample_rate_hz(), 16000.0);
+        assert_eq!(ilr.bin_range().unwrap(), 54..147);
     }
 
     #[test]

@@ -134,3 +134,55 @@ def test_torch_dlpack_roundtrip(stereo, spec_params, dtype, torch_dtype):
         assert str(tensor.dtype) == f"torch.{torch_dtype}"
         assert tuple(tensor.shape) == result.shape
         np.testing.assert_array_equal(tensor.numpy(), result.data)
+
+
+@pytest.fixture
+def small_params():
+    # n_fft 512 at 16 kHz: bins are 31.25 Hz wide.
+    stft = sg.StftParams(n_fft=512, hop_size=256, window=sg.WindowType.hanning, centre=True)
+    return sg.SpectrogramParams(stft, sample_rate=16000.0)
+
+
+@pytest.mark.parametrize(
+    "cls,extra",
+    [
+        (sg.ITDSpectrogramParams, {}),
+        (sg.IPDSpectrogramParams, {"wrapped": True}),
+        (sg.ILDSpectrogramParams, {}),
+        (sg.ILRSpectrogramParams, {}),
+    ],
+)
+@pytest.mark.parametrize(
+    "start,end",
+    [
+        (100.0, 101.0),  # both round to bin 3
+        (float("nan"), 1000.0),
+        (100.0, float("inf")),
+        (1000.0, 500.0),
+        (100.0, 9000.0),  # above Nyquist
+    ],
+)
+def test_params_reject_uncomputable_ranges(small_params, cls, extra, start, end):
+    with pytest.raises(ValueError):
+        cls(small_params, start_freq=start, end_freq=end, **extra)
+
+
+def test_itd_params_reject_start_at_dc_bin(small_params):
+    # 10 Hz rounds to bin 0, where the ITD divides by zero.
+    with pytest.raises(ValueError, match="bin 0"):
+        sg.ITDSpectrogramParams(small_params, start_freq=10.0, end_freq=1000.0)
+    # The phase difference is defined there.
+    sg.IPDSpectrogramParams(small_params, start_freq=10.0, end_freq=1000.0)
+
+
+def test_itd_params_reject_zero_magphase_power(small_params):
+    with pytest.raises(ValueError, match="magphase_power"):
+        sg.ITDSpectrogramParams(small_params, magphase_power=0)
+
+
+def test_params_getters(small_params):
+    itd = sg.ITDSpectrogramParams(small_params, start_freq=100.0, end_freq=4000.0, magphase_power=2)
+    assert (itd.start_freq, itd.end_freq, itd.magphase_power) == (100.0, 4000.0, 2)
+    assert itd.spectrogram_params.sample_rate == 16000.0
+    ipd = sg.IPDSpectrogramParams(small_params, start_freq=100.0, end_freq=4000.0, wrapped=True)
+    assert (ipd.start_freq, ipd.end_freq, ipd.wrapped) == (100.0, 4000.0, True)
