@@ -47,11 +47,12 @@ jobs:
         source .venv/bin/activate
         maturin develop --release
 
+    # -W turns every Sphinx warning into an error.
     - name: Build documentation
       run: |
         source .venv/bin/activate
         cd docs
-        make html
+        make html SPHINXOPTS="-W"
 
     - name: Setup Pages
       uses: actions/configure-pages@v4
