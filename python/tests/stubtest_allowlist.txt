@@ -1,0 +1,9 @@
+# Runtime names that stubtest reports but the stub cannot or should not describe.
+
+# A PyO3 enum variant; `None` is a keyword, so the stub cannot declare it.
+# The stub declares the equivalent `MelNorm.none`.
+spectrograms.MelNorm.None
+
+# Optional integrations that import torch or jax, which the stub check does not install.
+spectrograms.jax
+spectrograms.torch

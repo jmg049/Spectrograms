@@ -1,12 +1,159 @@
 """Fast spectrogram computation library powered by Rust."""
 
-from typing import Optional, Any
+from typing import Any, Optional, final
 
 import numpy as np
 import numpy.typing as npt
 from numpy.typing import ArrayLike, DTypeLike
 
 __version__: str
+__all__ = [
+    # Exceptions
+    "SpectrogramError",
+    "InvalidInputError",
+    "DimensionMismatchError",
+    "FFTBackendError",
+    "InternalError",
+    # Parameters
+    "StftParams",
+    "LogParams",
+    "SpectrogramParams",
+    "MelNorm",
+    "MelParams",
+    "ErbParams",
+    "LogHzParams",
+    "CqtParams",
+    "ChromaNorm",
+    "ChromaParams",
+    "MfccParams",
+    "MdctParams",
+    "WindowType",
+    # Results
+    "Spectrogram",
+    "Chromagram",
+    "Mfcc",
+    "StftResult",
+    # Planner
+    "SpectrogramPlanner",
+    "LinearPowerPlan",
+    "LinearMagnitudePlan",
+    "LinearDbPlan",
+    "MelPowerPlan",
+    "MelMagnitudePlan",
+    "MelDbPlan",
+    "ErbPowerPlan",
+    "ErbMagnitudePlan",
+    "ErbDbPlan",
+    "LogHzPowerPlan",
+    "LogHzMagnitudePlan",
+    "LogHzDbPlan",
+    "CqtPowerPlan",
+    "CqtMagnitudePlan",
+    "CqtDbPlan",
+    # Audio Functions
+    "compute_linear_power_spectrogram",
+    "compute_linear_magnitude_spectrogram",
+    "compute_linear_db_spectrogram",
+    "compute_mel_power_spectrogram",
+    "compute_mel_magnitude_spectrogram",
+    "compute_mel_db_spectrogram",
+    "compute_erb_power_spectrogram",
+    "compute_erb_magnitude_spectrogram",
+    "compute_erb_db_spectrogram",
+    "compute_loghz_power_spectrogram",
+    "compute_loghz_magnitude_spectrogram",
+    "compute_loghz_db_spectrogram",
+    "compute_cqt_power_spectrogram",
+    "compute_cqt_magnitude_spectrogram",
+    "compute_cqt_db_spectrogram",
+    "compute_chromagram",
+    "compute_mfcc",
+    "compute_stft",
+    "compute_istft",
+    # 1D FFT Functions
+    "compute_fft",
+    "compute_rfft",
+    "compute_irfft",
+    "compute_power_spectrum",
+    "compute_magnitude_spectrum",
+    "fftfreq",
+    "rfftfreq",
+    "fftshift_1d",
+    "ifftshift_1d",
+    "clear_fft_plan_cache",
+    "fft_plan_cache_info",
+    "compute_itd_spectrogram",
+    "compute_itd_spectrogram_diff",
+    "ITDSpectrogramParams",
+    "ItdSpectrogram",
+    "compute_ipd_spectrogram",
+    "IPDSpectrogramParams",
+    "IpdSpectrogram",
+    "compute_ild_spectrogram",
+    "ILDSpectrogramParams",
+    "IldSpectrogram",
+    "compute_ilr_spectrogram",
+    "compute_ilr_spectrogram_diff",
+    "ILRSpectrogramParams",
+    "IlrSpectrogram",
+    # 2D FFT Functions
+    "fft2d",
+    "ifft2d",
+    "power_spectrum_2d",
+    "magnitude_spectrum_2d",
+    "fftshift",
+    "ifftshift",
+    # Image Processing Functions
+    "gaussian_kernel_2d",
+    "convolve_fft",
+    "lowpass_filter",
+    "highpass_filter",
+    "bandpass_filter",
+    "detect_edges_fft",
+    "sharpen_fft",
+    # 2D FFT Planner
+    "Fft2dPlanner",
+    # MDCT
+    "mdct",
+    "imdct",
+    # DLPack constants
+    "DLPACK_FLAG_BITMASK_READ_ONLY",
+    "DLPACK_FLAG_BITMASK_IS_COPIED",
+    "KDLCPU",
+    "KDLCUDA",
+    "KDLCUDA_HOST",
+    "KDLOPENCL",
+    "KDLVULKAN",
+    "KDLMETAL",
+    "KDLVPI",
+    "KDLROCM",
+    "KDLROCM_HOST",
+    "KDLEXT_DEV",
+    "KDLCUDA_MANAGED",
+    "KDLONE_API",
+    "KDLHEXAGON",
+    "KDLWEB_GPU",
+    # Version
+    "__version__",
+]
+
+# DLPack flag bits and device type codes
+DLPACK_FLAG_BITMASK_READ_ONLY: int
+DLPACK_FLAG_BITMASK_IS_COPIED: int
+KDLCPU: int
+KDLCUDA: int
+KDLCUDA_HOST: int
+KDLOPENCL: int
+KDLVULKAN: int
+KDLMETAL: int
+KDLVPI: int
+KDLROCM: int
+KDLROCM_HOST: int
+KDLEXT_DEV: int
+KDLCUDA_MANAGED: int
+KDLONE_API: int
+KDLHEXAGON: int
+KDLWEB_GPU: int
 
 # ============================================================================
 # Exception Types
@@ -41,6 +188,7 @@ class InternalError(SpectrogramError):
 # Parameter Classes
 # ============================================================================
 
+@final
 class WindowType:
     """Window function type for spectral analysis.
 
@@ -138,8 +286,8 @@ class WindowType:
         """
         ...
 
-    @classmethod
-    def make_hanning(cls, n: int, dtype: str = "float64") -> npt.NDArray[np.floating]:
+    @staticmethod
+    def make_hanning(n: int, dtype: str = "float64") -> npt.NDArray[np.floating]:
         """Create a Hanning window of length n.
 
         :param n: Window length
@@ -148,8 +296,8 @@ class WindowType:
         """
         ...
 
-    @classmethod
-    def make_hamming(cls, n: int, dtype: str = "float64") -> npt.NDArray[np.floating]:
+    @staticmethod
+    def make_hamming(n: int, dtype: str = "float64") -> npt.NDArray[np.floating]:
         """Create a Hamming window of length n.
 
         :param n: Window length
@@ -158,8 +306,8 @@ class WindowType:
         """
         ...
 
-    @classmethod
-    def make_blackman(cls, n: int, dtype: str = "float64") -> npt.NDArray[np.floating]:
+    @staticmethod
+    def make_blackman(n: int, dtype: str = "float64") -> npt.NDArray[np.floating]:
         """Create a Blackman window of length n.
 
         :param n: Window length
@@ -168,8 +316,8 @@ class WindowType:
         """
         ...
 
-    @classmethod
-    def make_kaiser(cls, n: int, beta: float, dtype: str = "float64") -> npt.NDArray[np.floating]:
+    @staticmethod
+    def make_kaiser(n: int, beta: float, dtype: str = "float64") -> npt.NDArray[np.floating]:
         """Create a Kaiser window of length n with parameter beta.
 
         :param n: Window length
@@ -179,8 +327,8 @@ class WindowType:
         """
         ...
 
-    @classmethod
-    def make_gaussian(cls, n: int, std: float, dtype: str = "float64") -> npt.NDArray[np.floating]:
+    @staticmethod
+    def make_gaussian(n: int, std: float, dtype: str = "float64") -> npt.NDArray[np.floating]:
         """Create a Gaussian window of length n with standard deviation std.
 
         :param n: Window length
@@ -190,12 +338,13 @@ class WindowType:
         """
         ...
 
+@final
 class StftParams:
     """STFT parameters for spectrogram computation."""
 
-    def __init__(
-        self, n_fft: int, hop_size: int, window: WindowType, centre: bool = True
-    ) -> None:
+    def __new__(
+        cls, n_fft: int, hop_size: int, window: WindowType, centre: bool = True
+    ) -> StftParams:
         """Create STFT parameters.
 
         :param n_fft: FFT window size (must be > 0)
@@ -225,10 +374,11 @@ class StftParams:
         """Whether to center frames."""
         ...
 
+@final
 class LogParams:
     """Decibel conversion parameters."""
 
-    def __init__(self, floor_db: float) -> None:
+    def __new__(cls, floor_db: float) -> LogParams:
         """Create decibel conversion parameters.
 
         :param floor_db: Minimum power in decibels (values below this are clipped)
@@ -240,10 +390,11 @@ class LogParams:
         """Minimum power in decibels."""
         ...
 
+@final
 class SpectrogramParams:
     """Spectrogram computation parameters."""
 
-    def __init__(self, stft: StftParams, sample_rate: float) -> None:
+    def __new__(cls, stft: StftParams, sample_rate: float) -> SpectrogramParams:
         """Create spectrogram parameters.
 
         :param stft: STFT parameters
@@ -283,6 +434,7 @@ class SpectrogramParams:
         """
         ...
 
+@final
 class MelNorm:
     """Mel filterbank normalization strategy."""
 
@@ -298,12 +450,22 @@ class MelNorm:
     l2: MelNorm
     """L2 normalization (Euclidean norm = 1.0)."""
 
+    Slaney: MelNorm
+    """Same as ``slaney``."""
+
+    L1: MelNorm
+    """Same as ``l1``."""
+
+    L2: MelNorm
+    """Same as ``l2``."""
+
+@final
 class MelParams:
     """Mel-scale filterbank parameters."""
 
-    def __init__(
-        self, n_mels: int, f_min: float, f_max: float, norm: Optional[MelNorm] = None
-    ) -> None:
+    def __new__(
+        cls, n_mels: int, f_min: float, f_max: float, norm: Optional[MelNorm] = None
+    ) -> MelParams:
         """Create mel filterbank parameters.
 
         :param n_mels: Number of mel bands
@@ -327,10 +489,16 @@ class MelParams:
         """Maximum frequency in Hz."""
         ...
 
+    @property
+    def norm(self) -> MelNorm:
+        """Filterbank normalization strategy."""
+        ...
+
+@final
 class ErbParams:
     """ERB-scale (Equivalent Rectangular Bandwidth) filterbank parameters."""
 
-    def __init__(self, n_filters: int, f_min: float, f_max: float) -> None:
+    def __new__(cls, n_filters: int, f_min: float, f_max: float) -> ErbParams:
         """Create ERB filterbank parameters.
 
         :param n_filters: Number of ERB filters
@@ -354,10 +522,11 @@ class ErbParams:
         """Maximum frequency in Hz."""
         ...
 
+@final
 class LogHzParams:
     """Logarithmic frequency scale parameters."""
 
-    def __init__(self, n_bins: int, f_min: float, f_max: float) -> None:
+    def __new__(cls, n_bins: int, f_min: float, f_max: float) -> LogHzParams:
         """Create logarithmic Hz filterbank parameters.
 
         :param n_bins: Number of logarithmically-spaced frequency bins
@@ -381,10 +550,11 @@ class LogHzParams:
         """Maximum frequency in Hz."""
         ...
 
+@final
 class CqtParams:
     """Constant-Q Transform parameters."""
 
-    def __init__(self, bins_per_octave: int, n_octaves: int, f_min: float) -> None:
+    def __new__(cls, bins_per_octave: int, n_octaves: int, f_min: float) -> CqtParams:
         """Create CQT parameters.
 
         :param bins_per_octave: Number of bins per octave (e.g., 12 for semitones)
@@ -398,6 +568,7 @@ class CqtParams:
         """Total number of CQT bins."""
         ...
 
+@final
 class ChromaNorm:
     """Chroma normalization strategy, applied to each frame."""
 
@@ -413,16 +584,17 @@ class ChromaNorm:
     max: ChromaNorm
     """Max normalization (each frame's largest value is 1)."""
 
+@final
 class ChromaParams:
     """Chromagram (pitch class profile) parameters."""
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         tuning: float = 440.0,
         f_min: float = 32.7,
         f_max: float = 4186.0,
         norm: Optional[ChromaNorm] = None,
-    ) -> None:
+    ) -> ChromaParams:
         """Create chromagram parameters.
 
         :param tuning: Reference tuning frequency in Hz (default: 440.0 for A4)
@@ -455,10 +627,11 @@ class ChromaParams:
         """Maximum frequency in Hz."""
         ...
 
+@final
 class MfccParams:
     """MFCC (Mel-Frequency Cepstral Coefficients) parameters."""
 
-    def __init__(self, n_mfcc: int = 13) -> None:
+    def __new__(cls, n_mfcc: int = 13) -> MfccParams:
         """Create MFCC parameters.
 
         :param n_mfcc: Number of MFCC coefficients to compute (default: 13)
@@ -478,16 +651,17 @@ class MfccParams:
         """Number of MFCC coefficients."""
         ...
 
+@final
 class ITDSpectrogramParams:
     """ITD (Interaural Time Difference) spectrogram parameters."""
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         spectrogram_params: SpectrogramParams,
         start_freq: Optional[float] = 50.0,
         end_freq: Optional[float] = 620.0,
         magphase_power: int = 1,
-    ) -> None:
+    ) -> ITDSpectrogramParams:
         """Create ITD spectrogram parameters.
 
         :param spectrogram_params: Base spectrogram parameters for STFT configuration
@@ -517,6 +691,7 @@ class ITDSpectrogramParams:
         """Power to raise magnitude values when combining with phase."""
         ...
 
+@final
 class StftResult:
     """Result of a Short-Time Fourier Transform computation.
 
@@ -588,11 +763,12 @@ class StftResult:
         """
         ...
 
-    def __array__(self, dtype: DTypeLike = None) -> npt.NDArray[np.complexfloating]:
+    def __array__(self, dtype: Optional[DTypeLike] = None) -> npt.NDArray[np.complexfloating]:
         """Return the complex STFT data as a NumPy array."""
         ...
 
-    def __dlpack_device__(self) -> tuple[int, int]:
+    @staticmethod
+    def __dlpack_device__() -> tuple[int, int]:
         """Return the DLPack device tuple (1, 0) for CPU."""
         ...
 
@@ -608,6 +784,7 @@ class StftResult:
         ...
 
 
+@final
 class Chromagram:
     """Chromagram (pitch class profile) result.
 
@@ -650,11 +827,12 @@ class Chromagram:
     labels: list[str]
     """The 12 pitch-class labels from C to B."""
 
-    def __array__(self, dtype: DTypeLike = None) -> npt.NDArray[np.floating]:
+    def __array__(self, dtype: Optional[DTypeLike] = None) -> npt.NDArray[np.floating]:
         """Return the chroma data as a NumPy array."""
         ...
 
-    def __dlpack_device__(self) -> tuple[int, int]:
+    @staticmethod
+    def __dlpack_device__() -> tuple[int, int]:
         """Return the DLPack device tuple (1, 0) for CPU."""
         ...
 
@@ -670,6 +848,7 @@ class Chromagram:
         ...
 
 
+@final
 class Mfcc:
     """MFCC (Mel-Frequency Cepstral Coefficients) result.
 
@@ -709,11 +888,12 @@ class Mfcc:
         """The MfccParams used to compute these coefficients."""
         ...
 
-    def __array__(self, dtype: DTypeLike = None) -> npt.NDArray[np.floating]:
+    def __array__(self, dtype: Optional[DTypeLike] = None) -> npt.NDArray[np.floating]:
         """Return the MFCC data as a NumPy array."""
         ...
 
-    def __dlpack_device__(self) -> tuple[int, int]:
+    @staticmethod
+    def __dlpack_device__() -> tuple[int, int]:
         """Return the DLPack device tuple (1, 0) for CPU."""
         ...
 
@@ -729,6 +909,7 @@ class Mfcc:
         ...
 
 
+@final
 class Spectrogram:
     """Spectrogram computation result.
 
@@ -797,18 +978,18 @@ class Spectrogram:
         """Get the number of time frames (length of the spectrogram)."""
         ...
 
-    def __getitem__(self, index: Any) -> npt.NDArray[np.float64]:
+    def __getitem__(self, key: Any, /) -> npt.NDArray[np.float64]:
         """Get a specific frame or slice of the spectrogram.
 
-        :param index: Frame index or slice
+        :param key: Frame index or slice
         :return: 1D array for single frame or 2D array for slice
         """
         ...
 
-    def __array__(self, dtype: DTypeLike = np.float64) -> npt.NDArray[np.float64]:
+    def __array__(self, dtype: Optional[DTypeLike] = None) -> npt.NDArray[np.float64]:
         """Convert the spectrogram to a NumPy array.
 
-        :param dtype: Desired data type (default: np.float64)
+        :param dtype: Desired data type (default: the spectrogram's own dtype)
         :return: Spectrogram data as a NumPy array of specified dtype
         """
         ...
@@ -837,7 +1018,8 @@ class Spectrogram:
         """
         ...
 
-    def __dlpack_device__(self) -> tuple[int, int]:
+    @staticmethod
+    def __dlpack_device__() -> tuple[int, int]:
         """Return the device type and device ID for DLPack protocol.
 
         Returns (1, 0) for CPU device.
@@ -872,6 +1054,7 @@ class Spectrogram:
 # Planner and Plan Classes
 # ============================================================================
 
+@final
 class SpectrogramPlanner:
     """Spectrogram planner for creating reusable computation plans.
 
@@ -880,7 +1063,7 @@ class SpectrogramPlanner:
     performance benefits for batch processing.
     """
 
-    def __init__(self) -> None: ...
+    def __new__(cls) -> SpectrogramPlanner: ...
     def linear_power_plan(
         self, params: SpectrogramParams, dtype: str = "float64"
     ) -> LinearPowerPlan:
@@ -1099,6 +1282,7 @@ class SpectrogramPlanner:
         """
         ...
 
+@final
 class LinearPowerPlan:
     """Plan for computing linear power spectrograms."""
 
@@ -1135,6 +1319,7 @@ class LinearPowerPlan:
         """
         ...
 
+@final
 class LinearMagnitudePlan:
     """Plan for computing linear magnitude spectrograms."""
 
@@ -1144,6 +1329,7 @@ class LinearMagnitudePlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class LinearDbPlan:
     """Plan for computing linear decibel spectrograms."""
 
@@ -1169,6 +1355,7 @@ class LinearDbPlan:
         ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class MelPowerPlan:
     """Plan for computing mel power spectrograms."""
 
@@ -1194,6 +1381,7 @@ class MelPowerPlan:
         ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class MelMagnitudePlan:
     """Plan for computing mel magnitude spectrograms."""
 
@@ -1203,6 +1391,7 @@ class MelMagnitudePlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class MelDbPlan:
     """Plan for computing mel decibel spectrograms."""
 
@@ -1212,6 +1401,7 @@ class MelDbPlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class ErbPowerPlan:
     """Plan for computing ERB power spectrograms."""
 
@@ -1221,6 +1411,7 @@ class ErbPowerPlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class ErbMagnitudePlan:
     """Plan for computing ERB magnitude spectrograms."""
 
@@ -1230,6 +1421,7 @@ class ErbMagnitudePlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class ErbDbPlan:
     """Plan for computing ERB decibel spectrograms."""
 
@@ -1239,6 +1431,7 @@ class ErbDbPlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class LogHzPowerPlan:
     """Plan for computing logarithmic Hz power spectrograms."""
 
@@ -1248,6 +1441,7 @@ class LogHzPowerPlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class LogHzMagnitudePlan:
     """Plan for computing logarithmic Hz magnitude spectrograms."""
 
@@ -1257,6 +1451,7 @@ class LogHzMagnitudePlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class LogHzDbPlan:
     """Plan for computing logarithmic Hz decibel spectrograms."""
 
@@ -1266,6 +1461,7 @@ class LogHzDbPlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class CqtPowerPlan:
     """Plan for computing CQT power spectrograms."""
 
@@ -1275,6 +1471,7 @@ class CqtPowerPlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class CqtMagnitudePlan:
     """Plan for computing CQT magnitude spectrograms."""
 
@@ -1284,6 +1481,7 @@ class CqtMagnitudePlan:
     def compute_frame(self, samples: ArrayLike, frame_idx: int) -> npt.NDArray: ...
     def output_shape(self, signal_length: int) -> tuple[int, int]: ...
 
+@final
 class CqtDbPlan:
     """Plan for computing CQT decibel spectrograms."""
 
@@ -1546,6 +1744,7 @@ def compute_cqt_db_spectrogram(
     """
     ...
 
+@final
 class ItdSpectrogram:
     """Interaural Time Difference (ITD) spectrogram result.
 
@@ -1620,11 +1819,12 @@ class ItdSpectrogram:
         """
         ...
 
-    def __array__(self, dtype: DTypeLike = None) -> npt.NDArray[np.floating]:
+    def __array__(self, dtype: Optional[DTypeLike] = None) -> npt.NDArray[np.floating]:
         """Return the ITD data as a NumPy array."""
         ...
 
-    def __dlpack_device__(self) -> tuple[int, int]:
+    @staticmethod
+    def __dlpack_device__() -> tuple[int, int]:
         """Return the DLPack device tuple (1, 0) for CPU."""
         ...
 
@@ -1673,16 +1873,17 @@ def compute_itd_spectrogram_diff(
 # IPD (Interaural Phase Difference) Spectrogram
 # ============================================================================
 
+@final
 class IPDSpectrogramParams:
     """IPD (Interaural Phase Difference) spectrogram parameters."""
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         spectrogram_params: SpectrogramParams,
         start_freq: float = 50.0,
         end_freq: float = 620.0,
         wrapped: bool = False,
-    ) -> None:
+    ) -> IPDSpectrogramParams:
         """Create IPD spectrogram parameters.
 
         :param spectrogram_params: Base spectrogram parameters for STFT configuration
@@ -1712,6 +1913,7 @@ class IPDSpectrogramParams:
         """Whether phase differences are wrapped to [-π, π]."""
         ...
 
+@final
 class IpdSpectrogram:
     """Interaural Phase Difference (IPD) spectrogram result.
 
@@ -1786,11 +1988,12 @@ class IpdSpectrogram:
         """
         ...
 
-    def __array__(self, dtype: DTypeLike = None) -> npt.NDArray[np.floating]:
+    def __array__(self, dtype: Optional[DTypeLike] = None) -> npt.NDArray[np.floating]:
         """Return the IPD data as a NumPy array."""
         ...
 
-    def __dlpack_device__(self) -> tuple[int, int]:
+    @staticmethod
+    def __dlpack_device__() -> tuple[int, int]:
         """Return the DLPack device tuple (1, 0) for CPU."""
         ...
 
@@ -1823,15 +2026,16 @@ def compute_ipd_spectrogram(
 # ILD (Interaural Level Difference) Spectrogram
 # ============================================================================
 
+@final
 class ILDSpectrogramParams:
     """ILD (Interaural Level Difference) spectrogram parameters."""
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         spectrogram_params: SpectrogramParams,
         start_freq: float = 1700.0,
         end_freq: float = 4600.0,
-    ) -> None:
+    ) -> ILDSpectrogramParams:
         """Create ILD spectrogram parameters.
 
         :param spectrogram_params: Base spectrogram parameters for STFT configuration
@@ -1855,6 +2059,7 @@ class ILDSpectrogramParams:
         """Maximum frequency in Hz for ILD analysis."""
         ...
 
+@final
 class IldSpectrogram:
     """Interaural Level Difference (ILD) spectrogram result.
 
@@ -1931,11 +2136,12 @@ class IldSpectrogram:
         """
         ...
 
-    def __array__(self, dtype: DTypeLike = None) -> npt.NDArray[np.floating]:
+    def __array__(self, dtype: Optional[DTypeLike] = None) -> npt.NDArray[np.floating]:
         """Return the ILD data as a NumPy array."""
         ...
 
-    def __dlpack_device__(self) -> tuple[int, int]:
+    @staticmethod
+    def __dlpack_device__() -> tuple[int, int]:
         """Return the DLPack device tuple (1, 0) for CPU."""
         ...
 
@@ -1968,15 +2174,16 @@ def compute_ild_spectrogram(
 # ILR (Interaural Level Ratio) Spectrogram
 # ============================================================================
 
+@final
 class ILRSpectrogramParams:
     """ILR (Interaural Level Ratio) spectrogram parameters."""
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         spectrogram_params: SpectrogramParams,
         start_freq: float = 1700.0,
         end_freq: float = 4600.0,
-    ) -> None:
+    ) -> ILRSpectrogramParams:
         """Create ILR spectrogram parameters.
 
         :param spectrogram_params: Base spectrogram parameters for STFT configuration
@@ -2000,6 +2207,7 @@ class ILRSpectrogramParams:
         """Maximum frequency in Hz for ILR analysis."""
         ...
 
+@final
 class IlrSpectrogram:
     """Interaural Level Ratio (ILR) spectrogram result.
 
@@ -2076,11 +2284,12 @@ class IlrSpectrogram:
         """
         ...
 
-    def __array__(self, dtype: DTypeLike = None) -> npt.NDArray[np.floating]:
+    def __array__(self, dtype: Optional[DTypeLike] = None) -> npt.NDArray[np.floating]:
         """Return the ILR data as a NumPy array."""
         ...
 
-    def __dlpack_device__(self) -> tuple[int, int]:
+    @staticmethod
+    def __dlpack_device__() -> tuple[int, int]:
         """Return the DLPack device tuple (1, 0) for CPU."""
         ...
 
@@ -2134,6 +2343,7 @@ def compute_ilr_spectrogram_diff(
 # MDCT (Modified Discrete Cosine Transform)
 # ============================================================================
 
+@final
 class MdctParams:
     """Parameters for MDCT/IMDCT computation.
 
@@ -2141,7 +2351,7 @@ class MdctParams:
     With a sine window and 50% hop, MDCT + IMDCT achieves perfect reconstruction.
     """
 
-    def __init__(self, window_size: int, hop_size: int, window: WindowType) -> None:
+    def __new__(cls, window_size: int, hop_size: int, window: WindowType) -> MdctParams:
         """Create MDCT parameters.
 
         :param window_size: Total window size (2N). Must be even and >= 4.
@@ -2567,6 +2777,7 @@ def sharpen_fft(
 # 2D FFT Planner
 # ============================================================================
 
+@final
 class Fft2dPlanner:
     """2D FFT planner for efficient batch processing.
 
@@ -2574,7 +2785,7 @@ class Fft2dPlanner:
     processing multiple arrays with the same dimensions.
     """
 
-    def __init__(self, dtype: str = "float64") -> None:
+    def __new__(cls, dtype: str = "float64") -> Fft2dPlanner:
         """Create a new 2D FFT planner.
 
         :param dtype: Working precision, "float64" (default) or "float32"; fixed
