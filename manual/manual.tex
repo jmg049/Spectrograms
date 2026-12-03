@@ -3022,25 +3022,17 @@ performance. The library supports both:
 
 \begin{itemize}
   \item \textbf{RealFFT:} Pure Rust, portable, good performance
-  \item \textbf{FFTW:} C library, excellent performance, requires
-    system installation
+  \item \textbf{FFTW:} C library, excellent performance. The
+    \code{fftw} feature builds FFTW from the source bundled with
+    \code{fftw-sys}, so it needs a C compiler and \code{make} but no
+    system installation of FFTW. It supports \code{f64} only.
 \end{itemize}
 
-\textbf{FFTW wisdom:}
-
-FFTW learns optimal algorithms through runtime measurements. Plans
-can be saved and reused:
-
-\begin{lstlisting}[caption={FFTW planning modes from ESTIMATE to PATIENT}]
-// FFTW planning flags:
-// ESTIMATE: Fast planning, ok performance
-// MEASURE: Slower planning, better performance
-// PATIENT: Very slow planning, best performance
-let plan = fftw::plan_r2c_1d(n_fft, FFTW_MEASURE);
-\end{lstlisting}
-
-For repeated transforms of the same size, MEASURE or PATIENT modes
-can provide better performance than ESTIMATE.
+The backend is chosen at compile time with a Cargo feature, and exactly
+one backend is enabled. The crate creates FFTW plans itself with the
+\code{FFTW\_ESTIMATE} flag and does not expose FFTW planning flags or
+FFTW wisdom. Plans are created once and
+reused for repeated transforms of the same size.
 
 \section{Numerical Considerations}\label{sec:numerical}
 
