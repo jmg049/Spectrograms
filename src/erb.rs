@@ -87,6 +87,53 @@ impl ErbParams {
         })
     }
 
+    /// Create ERB parameters from compile-time constants.
+    ///
+    /// Frequencies are whole hertz const generics, so invalid values fail the build
+    /// instead of returning an error or panicking at run time. The result equals
+    /// `ErbParams::new(N_FILTERS, F_MIN_HZ as f64, F_MAX_HZ as f64)`; chain the
+    /// `const` [`with_spacing`](Self::with_spacing) and
+    /// [`with_db_floor`](Self::with_db_floor) to change the defaults.
+    ///
+    /// # Compile-time errors
+    ///
+    /// The build fails if `N_FILTERS < 2` or `F_MAX_HZ <= F_MIN_HZ`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use spectrograms::{ErbParams, ErbSpacing};
+    ///
+    /// const ERB: ErbParams = ErbParams::const_new::<21, 50, 8000>()
+    ///     .with_spacing(ErbSpacing::AppleTr35)
+    ///     .with_db_floor(-45.0);
+    /// assert_eq!(ERB.n_filters().get(), 21);
+    /// assert_eq!(ERB.f_min(), 50.0);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// use spectrograms::ErbParams;
+    /// let _ = ErbParams::const_new::<1, 50, 8000>();
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn const_new<const N_FILTERS: usize, const F_MIN_HZ: u32, const F_MAX_HZ: u32>()
+    -> Self {
+        const {
+            assert!(N_FILTERS >= 2, "N_FILTERS must be >= 2");
+            assert!(F_MAX_HZ > F_MIN_HZ, "F_MAX_HZ must be > F_MIN_HZ");
+        }
+        // SAFETY: the inline const above proves N_FILTERS >= 2 and F_MIN_HZ < F_MAX_HZ;
+        // whole-hertz values are finite and non-negative.
+        unsafe {
+            Self::new_unchecked(
+                NonZeroUsize::new_unchecked(N_FILTERS),
+                F_MIN_HZ as f64,
+                F_MAX_HZ as f64,
+            )
+        }
+    }
+
     /// Return a copy of these parameters with the given spacing strategy.
     #[inline]
     #[must_use]

@@ -3534,6 +3534,62 @@ impl StftParams {
         })
     }
 
+    /// Create STFT parameters from compile-time constants: Hann window, centred frames.
+    ///
+    /// The sizes are const generics, so an invalid pair fails the build instead of
+    /// returning an error or panicking at run time. The result equals
+    /// `StftParams::new(N_FFT, HOP_SIZE, WindowType::Hanning, true)`. Use
+    /// [`with_centre`](Self::with_centre) to turn centring off.
+    ///
+    /// # Compile-time errors
+    ///
+    /// The build fails if `N_FFT` or `HOP_SIZE` is zero, or `HOP_SIZE > N_FFT`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use spectrograms::StftParams;
+    ///
+    /// const STFT: StftParams = StftParams::const_new::<2048, 512>();
+    /// assert_eq!(STFT.n_fft().get(), 2048);
+    /// assert_eq!(STFT.hop_size().get(), 512);
+    /// assert!(STFT.centre());
+    /// ```
+    ///
+    /// A hop larger than the FFT size does not compile:
+    ///
+    /// ```compile_fail
+    /// use spectrograms::StftParams;
+    /// let _ = StftParams::const_new::<256, 512>();
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn const_new<const N_FFT: usize, const HOP_SIZE: usize>() -> Self {
+        const {
+            assert!(N_FFT > 0, "N_FFT must be > 0");
+            assert!(HOP_SIZE > 0, "HOP_SIZE must be > 0");
+            assert!(HOP_SIZE <= N_FFT, "HOP_SIZE must be <= N_FFT");
+        }
+        // SAFETY: the inline const above proves both sizes are non-zero and
+        // HOP_SIZE <= N_FFT, which are the checks `new` makes for a non-custom window.
+        unsafe {
+            Self::new_unchecked(
+                NonZeroUsize::new_unchecked(N_FFT),
+                NonZeroUsize::new_unchecked(HOP_SIZE),
+                WindowType::Hanning,
+                true,
+            )
+        }
+    }
+
+    /// Return a copy of these parameters with centring set to `centre`.
+    #[inline]
+    #[must_use]
+    pub const fn with_centre(mut self, centre: bool) -> Self {
+        self.centre = centre;
+        self
+    }
+
     const unsafe fn new_unchecked(
         n_fft: NonZeroUsize,
         hop_size: NonZeroUsize,
@@ -3839,6 +3895,48 @@ impl MelParams {
             f_max,
             norm,
         })
+    }
+
+    /// Create mel parameters from compile-time constants, with no normalization.
+    ///
+    /// Frequencies are whole hertz const generics, so invalid values fail the build
+    /// instead of returning an error or panicking at run time. The result equals
+    /// `MelParams::new(N_MELS, F_MIN_HZ as f64, F_MAX_HZ as f64)`.
+    ///
+    /// # Compile-time errors
+    ///
+    /// The build fails if `N_MELS` is zero or `F_MAX_HZ <= F_MIN_HZ`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use spectrograms::MelParams;
+    ///
+    /// const MEL: MelParams = MelParams::const_new::<80, 0, 8000>();
+    /// assert_eq!(MEL.n_mels().get(), 80);
+    /// assert_eq!(MEL.f_max(), 8000.0);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// use spectrograms::MelParams;
+    /// let _ = MelParams::const_new::<80, 8000, 0>();
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn const_new<const N_MELS: usize, const F_MIN_HZ: u32, const F_MAX_HZ: u32>() -> Self
+    {
+        const {
+            assert!(N_MELS > 0, "N_MELS must be > 0");
+            assert!(F_MAX_HZ > F_MIN_HZ, "F_MAX_HZ must be > F_MIN_HZ");
+        }
+        // SAFETY: the inline const above proves N_MELS > 0 and F_MIN_HZ < F_MAX_HZ.
+        unsafe {
+            Self::new_unchecked(
+                NonZeroUsize::new_unchecked(N_MELS),
+                F_MIN_HZ as f64,
+                F_MAX_HZ as f64,
+            )
+        }
     }
 
     /// Create new mel filter bank parameters.
@@ -4220,6 +4318,36 @@ impl SpectrogramParams {
             stft,
             sample_rate_hz,
         })
+    }
+
+    /// Create spectrogram parameters from compile-time constants: Hann window,
+    /// centred frames, and a whole-hertz sample rate.
+    ///
+    /// Invalid values fail the build instead of returning an error or panicking at
+    /// run time. The result equals the parameters built from
+    /// [`StftParams::const_new`] and `SR_HZ as f64`.
+    ///
+    /// # Compile-time errors
+    ///
+    /// The build fails if `N_FFT` or `HOP_SIZE` is zero, `HOP_SIZE > N_FFT`, or
+    /// `SR_HZ` is zero.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use spectrograms::SpectrogramParams;
+    ///
+    /// const PARAMS: SpectrogramParams = SpectrogramParams::const_new::<512, 256, 16000>();
+    /// assert_eq!(PARAMS.sample_rate_hz(), 16000.0);
+    /// assert_eq!(PARAMS.stft().n_fft().get(), 512);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn const_new<const N_FFT: usize, const HOP_SIZE: usize, const SR_HZ: u32>() -> Self {
+        const {
+            assert!(SR_HZ > 0, "SR_HZ must be > 0");
+        }
+        Self::new_unchecked(StftParams::const_new::<N_FFT, HOP_SIZE>(), SR_HZ as f64)
     }
 
     /// Create new spectrogram parameters without checking the arguments.
