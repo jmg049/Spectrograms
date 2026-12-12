@@ -226,13 +226,42 @@ jobs:
           path: dist
           if-no-files-found: error
 
+  # Publishing waits here until CI has passed on the tagged commit.
+  ci:
+    name: CI is green
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for CI on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for _ in $(seq 120); do
+            state="$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "missing" elif .status == "completed" then .conclusion else .status end')"
+            echo "CI on $GITHUB_SHA: $state"
+            case "$state" in
+              success) exit 0 ;;
+              failure | cancelled | timed_out | action_required | startup_failure | stale | skipped | neutral)
+                echo "::error::CI is not green on this commit, so nothing is published"
+                exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::no finished CI run on this commit after an hour; push it to main, then re-run this job"
+          exit 1
+
   # Only a pushed v* tag uploads. A workflow_dispatch run or a push to
   # wheels-test stops before this job. PyPI trusted publisher: owner jmg049,
   # repository Spectrograms, workflow wheels.yml, environment pypi.
   publish:
     name: Upload to PyPI
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, test-manylinux, test-musllinux, macos-windows, sdist]
+    needs: [ci, linux, test-manylinux, test-musllinux, macos-windows, sdist]
     runs-on: ubuntu-24.04
     environment:
       name: pypi
