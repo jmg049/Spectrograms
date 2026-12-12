@@ -2,7 +2,7 @@
 
 > Date format = YYYY-MM-DD
 
-## [Unreleased]
+## [2.3.0] - 2026-12-12
 
 ### Added
 
@@ -12,6 +12,10 @@
 - `StftParams::const_new`, `SpectrogramParams::const_new`, `MelParams::const_new` and `ErbParams::const_new` (also `GammatoneParams`) build parameters from compile-time constants with no `Result` and no run-time panic: sizes and whole-hertz frequencies are const generics, and invalid values fail the build. `StftParams::with_centre` is a `const fn`.
 - `MelParams::try_standard` and `LogHzParams::try_standard` build the standard parameters and return `InvalidInput` for a sample rate that is not finite or too low, where `LogHzParams::standard` builds an empty frequency range.
 - The crate package includes the Python type stub `python/spectrograms/__init__.pyi` and its `py.typed` marker, so binding crates can read the stub from the downloaded crate. The rest of `python/` is still left out.
+- CI job `fftw`: Clippy and Rust tests with `--no-default-features --features fftw,serde,rayon` on Linux.
+- Getters on the binaural parameters: `spectrogram_params()`, `start_freq()`, `end_freq()` and `bin_range()` on all four; `magphase_power()` on `ITDSpectrogramParams`; `wrapped()` on `IPDSpectrogramParams`. `bin_range()` returns the STFT rows the spectrogram covers.
+- `python/tests/test_stub.py` checks the type stub against the built module with `mypy.stubtest`, and checks that `__all__` covers the module. `mypy` is in the `dev` dependency group.
+- CI workflow (`.github/workflows/ci.yml`) for pushes to main and pull requests: rustfmt, Clippy across the realfft feature sets, Rust tests on Linux, macOS and Windows, rustdoc, and the Python tests on Python 3.10 and 3.14.
 
 ### Fixed
 
@@ -29,13 +33,6 @@
 - Python: `__all__` lists every public name of the extension module (it was missing the log-Hz and CQT plans and functions, the 1D FFT functions, `MelNorm`, `compute_istft` and the DLPack constants) and no longer lists `ITDSpectrogramParams` twice.
 - Python type stub: constructors are declared as `__new__`; `WindowType.make_*` and `__dlpack_device__` are static methods; `Spectrogram.__getitem__` takes a positional-only `key`; `__array__` defaults to `dtype=None`; `MelParams.norm`, the `MelNorm.Slaney`/`L1`/`L2` aliases and the DLPack constants are declared; extension classes are marked `@final`.
 - Python docs: require Python 3.10 (as `pyproject.toml` does) and Sphinx 8.1; no longer claim the Python package uses FFTW (it uses `realfft`); take the release number from the installed package; load `sphinx.ext.napoleon`, which the NumPy-style docstrings need; correct the repository URL for source installs.
-
-### Added
-
-- CI job `fftw`: Clippy and Rust tests with `--no-default-features --features fftw,serde,rayon` on Linux.
-- Getters on the binaural parameters: `spectrogram_params()`, `start_freq()`, `end_freq()` and `bin_range()` on all four; `magphase_power()` on `ITDSpectrogramParams`; `wrapped()` on `IPDSpectrogramParams`. `bin_range()` returns the STFT rows the spectrogram covers.
-- `python/tests/test_stub.py` checks the type stub against the built module with `mypy.stubtest`, and checks that `__all__` covers the module. `mypy` is in the `dev` dependency group.
-- CI workflow (`.github/workflows/ci.yml`) for pushes to main and pull requests: rustfmt, Clippy across the realfft feature sets, Rust tests on Linux, macOS and Windows, rustdoc, and the Python tests on Python 3.10 and 3.14.
 
 ## [2.2.1] - 2026-11-26
 
