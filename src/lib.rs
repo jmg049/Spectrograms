@@ -17,6 +17,9 @@
 #![allow(clippy::needless_pass_by_value)] // False positives with PyO3
 #![allow(clippy::trivially_copy_pass_by_ref)] // False positives with PyO3 (likes of __repr__ and any pymethod requires &self)
 #![allow(clippy::unsafe_derive_deserialize)]
+#![allow(clippy::suboptimal_flops)] // mul_add is a slow library call on CPUs without FMA, and it changes results
+#![cfg_attr(feature = "python", allow(clippy::clone_on_copy))] // Reported on code that PyO3's macros generate
+#![cfg_attr(feature = "python", allow(clippy::used_underscore_items))] // Reported on code that PyO3's macros generate
 #![allow(clippy::multiple_unsafe_ops_per_block)]
 #![allow(clippy::doc_markdown)]
 #![warn(clippy::missing_errors_doc)]

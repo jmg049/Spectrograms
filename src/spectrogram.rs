@@ -1238,7 +1238,7 @@ impl<T: Sample> StftPlan<T> {
         }
 
         let remaining = padded_len - self.n_fft.get();
-        let n_frames = remaining / self.hop_size().get() + 1;
+        let n_frames = remaining / self.hop_size() + 1;
         let n_frames = NonZeroUsize::new(n_frames).ok_or_else(|| {
             SpectrogramError::invalid_input("computed number of frames must be non-zero")
         })?;
@@ -1840,7 +1840,6 @@ impl<FreqScale> FrequencyMapping<FreqScale> {
                     ));
                 }
                 out.copy_from_slice(spectrum);
-                Ok(())
             }
             MappingKind::LogHz { matrix, .. } | MappingKind::Mel { matrix, .. } => {
                 let out_bins = matrix.nrows();
@@ -1861,7 +1860,6 @@ impl<FreqScale> FrequencyMapping<FreqScale> {
 
                 // Sparse matrix-vector multiplication: out = matrix * spectrum
                 matrix.multiply_vec(spectrum, out);
-                Ok(())
             }
             MappingKind::Erb { filterbank } => {
                 // Apply ERB filterbank using pre-computed frequency responses
@@ -1877,7 +1875,6 @@ impl<FreqScale> FrequencyMapping<FreqScale> {
                 }
 
                 out.copy_from_slice(&erb_out);
-                Ok(())
             }
             MappingKind::Cqt { kernel } => {
                 // CQT works on time-domain unwindowed frame (not FFT spectrum).
@@ -1900,10 +1897,9 @@ impl<FreqScale> FrequencyMapping<FreqScale> {
                 for (i, c) in cqt_complex.iter().enumerate() {
                     out[i] = c.norm_sqr();
                 }
-
-                Ok(())
             }
         }
+        Ok(())
     }
 
     fn frequencies_hz(&self, params: &SpectrogramParams) -> NonEmptyVec<f64> {
@@ -2444,11 +2440,11 @@ fn build_mel_filterbank_matrix(
         }
         MelNorm::L1 => {
             // L1 normalization: sum of weights = 1.0
-            for m in 0..n_mels {
-                let sum: f64 = fb.values[m].iter().sum();
+            for row in &mut fb.values {
+                let sum: f64 = row.iter().sum();
                 if sum > 0.0 {
                     let normalizer = 1.0 / sum;
-                    for val in &mut fb.values[m] {
+                    for val in row {
                         *val *= normalizer;
                     }
                 }
@@ -2456,11 +2452,11 @@ fn build_mel_filterbank_matrix(
         }
         MelNorm::L2 => {
             // L2 normalization: L2 norm = 1.0
-            for m in 0..n_mels {
-                let norm_val: f64 = fb.values[m].iter().map(|&v| v * v).sum::<f64>().sqrt();
+            for row in &mut fb.values {
+                let norm_val: f64 = row.iter().map(|&v| v * v).sum::<f64>().sqrt();
                 if norm_val > 0.0 {
                     let normalizer = 1.0 / norm_val;
-                    for val in &mut fb.values[m] {
+                    for val in row {
                         *val *= normalizer;
                     }
                 }
@@ -5629,8 +5625,8 @@ mod tests {
             build_loghz_matrix(sample_rate, n_fft, n_bins, f_min, f_max).unwrap();
 
         // Each row should have at most 2 non-zero values (linear interpolation)
-        for row_idx in 0..matrix.nrows() {
-            let nnz = matrix.values[row_idx].len();
+        for (row_idx, row) in matrix.values.iter().enumerate() {
+            let nnz = row.len();
             assert!(
                 nnz <= 2,
                 "Row {row_idx} has {nnz} non-zeros, expected at most 2"
@@ -5672,8 +5668,8 @@ mod tests {
         );
 
         // Each mel filter should have significantly fewer than n_fft_bins non-zeros
-        for row_idx in 0..matrix.nrows() {
-            let nnz = matrix.values[row_idx].len();
+        for (row_idx, row) in matrix.values.iter().enumerate() {
+            let nnz = row.len();
             assert!(
                 nnz < n_fft_bins / 2,
                 "Mel filter {row_idx} is not sparse enough"

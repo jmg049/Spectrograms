@@ -690,7 +690,7 @@ pub fn cqt<T: Sample>(
     let n_frames = if samples.len() < kernel_length {
         1
     } else {
-        (samples.len().get() - kernel_length.get()) / hop_size.get() + 1
+        (samples.len().get() - kernel_length.get()) / hop_size + 1
     };
 
     // Allocate output matrix
