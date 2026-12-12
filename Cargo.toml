@@ -1,6 +1,6 @@
 [package]
 name = "spectrograms"
-version = "2.2.1"
+version = "2.3.0"
 edition = "2024"
 rust-version = "1.95"
 authors = ["Jack Geraghty (jmg049) <jgeraghty049@gmail.com>"]
